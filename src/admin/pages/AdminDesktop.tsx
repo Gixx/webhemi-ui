@@ -14,7 +14,6 @@ import {
   type ExplorerItem,
 } from '../bricks/FileExplorerWindow';
 import { DocumentEditorWindow } from '../bricks/DocumentEditor';
-import { SystemIcon } from '../chrome/SystemIcon';
 import { ControlPanel } from '../components/ControlPanel/ControlPanel';
 import { siteFaviconFileUrl, siteGlyphKind } from '../lib/siteIcon';
 import {
@@ -67,6 +66,7 @@ import {
   CONTROL_PANEL_WINDOW_ID,
   DEFAULT_WINDOW_SIZE,
   DESKTOP_WINDOWS_STORAGE_KEY,
+  DesktopIconLayer,
   DesktopWindow,
   geometryFromPersistence,
   getDesktopWorkSize,
@@ -2279,26 +2279,12 @@ export function AdminDesktop({
 
   return (
     <div ref={dashboardRef} className={cn('dashboard', className)}>
-      <div className="icon-list">
-        {desktopSites.map((site) => {
-          const glyph = siteGlyphKind(site.slug);
-          const iconUrl = siteFaviconFileUrl(
-            site.id,
-            site.faviconMediaId,
-            apiBaseUrl,
-          );
-          return (
-            <SystemIcon
-              key={site.id}
-              kind={glyph}
-              iconUrl={iconUrl}
-              label={site.name}
-              labelTone="light"
-              onOpen={() => openSite(site)}
-            />
-          );
-        })}
-      </div>
+      <DesktopIconLayer
+        sites={desktopSites}
+        apiBaseUrl={apiBaseUrl}
+        windowsPersistenceKey={persistenceKey}
+        onOpenSite={openSite}
+      />
 
       {shell.windows.map((win) => {
         const active = win.id === shell.activeId && !win.minimized;

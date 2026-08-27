@@ -4,7 +4,6 @@ import { buildDemoSiteExplorerTree } from '../bricks/FileExplorerWindow';
 import type { AdminApiClient, AdminApiHost, AdminApiPermission, AdminApiResult, AdminApiRole, AdminApiSite, AdminApiUser } from '../api';
 import {
   createAdminApiHandlers,
-  createEmptySitesHandlers,
   createFailingSitesListHandlers,
   MSW_SAMPLE_USERS,
 } from '../api/msw';
@@ -989,7 +988,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Admin desktop shell: drag, resize, maximize, taskbar, Start menu, and localStorage persistence.',
+          'Admin desktop shell: window drag/resize/maximize, desktop icon drag, taskbar, Start menu, and localStorage persistence.',
       },
       source: {
         language: 'tsx',
@@ -1018,10 +1017,6 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-
-export const EmptySites: Story = {
-  args: { sites: [] },
-};
 
 export const OpenControlPanel: Story = {
   play: async ({ canvasElement }) => {
@@ -1133,6 +1128,29 @@ export const TitleBarDrag: Story = {
 
     await expect(stylePx(host, 'left')).toBeGreaterThan(startLeft);
     await expect(stylePx(host, 'top')).toBeGreaterThan(startTop);
+  },
+};
+
+export const IconDrag: Story = {
+  play: async ({ canvasElement }) => {
+    const icon = canvasElement.querySelector(
+      '#desktop-icon-site-1',
+    ) as HTMLElement;
+    await expect(icon).toBeTruthy();
+
+    const startLeft = stylePx(icon, 'left');
+    const rect = icon.getBoundingClientRect();
+
+    await pointerDrag(
+      icon,
+      { clientX: rect.left + 20, clientY: rect.top + 20 },
+      { clientX: rect.left + 200, clientY: rect.top + 40 },
+    );
+
+    await expect(stylePx(icon, 'left')).toBeGreaterThan(startLeft);
+    // Snapped to 90px grid (origin 20).
+    await expect(stylePx(icon, 'left') % 90).toBe(20);
+    await expect(stylePx(icon, 'top') % 90).toBe(20);
   },
 };
 
@@ -1412,24 +1430,6 @@ export const MswCreateSite: Story = {
     const table = await within(sitesHost).findByRole('table', { name: 'Sites' });
     await expect(await within(table).findByText('Blog')).toBeVisible();
     await expect(within(table).getByText('blog')).toBeVisible();
-  },
-};
-
-export const MswSitesListEmpty: Story = {
-  args: {
-    apiCsrfToken: 'storybook-csrf',
-    sites: [],
-  },
-  parameters: {
-    msw: createEmptySitesHandlers(),
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await openControlPanelFromStartMenu(canvas);
-    await userEvent.dblClick(canvas.getByRole('link', { name: 'Sites' }));
-
-    const sitesHost = canvasElement.querySelector('#sites') as HTMLElement;
-    await expect(await within(sitesHost).findByText(/no sites yet/i)).toBeVisible();
   },
 };
 

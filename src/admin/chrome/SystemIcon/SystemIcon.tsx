@@ -1,8 +1,9 @@
-import type {
-  AnchorHTMLAttributes,
-  HTMLAttributes,
-  MouseEvent,
-  ReactNode,
+import {
+  forwardRef,
+  type AnchorHTMLAttributes,
+  type HTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
 } from 'react';
 import { cn } from '../../../lib/cn';
 
@@ -58,54 +59,60 @@ export type SystemIconProps = Omit<HTMLAttributes<HTMLDivElement>, 'onClick'> & 
  * Chrome atom — OS desktop-icon primitive (activate / open).
  * Item metadata (description, dates, …) lives on the parent list/selection model.
  */
-export function SystemIcon({
-  kind,
-  label,
-  labelTone = 'light',
-  iconUrl,
-  href = '#',
-  draggable = false,
-  onActivate,
-  onOpen,
-  className,
-  linkProps,
-  onDoubleClick,
-  style,
-  ...rest
-}: SystemIconProps) {
-  const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    linkProps?.onClick?.(event);
-    if (event.defaultPrevented) {
-      return;
-    }
-    if (href === '#') {
-      event.preventDefault();
-    }
-    onActivate?.(event);
-  };
-
-  const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
-    onDoubleClick?.(event);
-    if (event.defaultPrevented) {
-      return;
-    }
-    onActivate?.(event);
-    onOpen?.();
-  };
-
-  return (
-    <div
-      className={cn('icon', kind, `label-tone-${labelTone}`, className)}
-      draggable={draggable}
-      onDoubleClick={handleDoubleClick}
-      style={
-        iconUrl ? { ...style, backgroundImage: `url("${iconUrl}")` } : style
+export const SystemIcon = forwardRef<HTMLDivElement, SystemIconProps>(
+  function SystemIcon(
+    {
+      kind,
+      label,
+      labelTone = 'light',
+      iconUrl,
+      href = '#',
+      draggable = false,
+      onActivate,
+      onOpen,
+      className,
+      linkProps,
+      onDoubleClick,
+      style,
+      ...rest
+    },
+    ref,
+  ) {
+    const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+      linkProps?.onClick?.(event);
+      if (event.defaultPrevented) {
+        return;
       }
-      {...rest}
-    >
-      <a href={href} {...linkProps} onClick={handleClick}>
-        <span>{label}</span>
-      </a>
-    </div>
-  );
-}
+      if (href === '#') {
+        event.preventDefault();
+      }
+      onActivate?.(event);
+    };
+
+    const handleDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
+      onDoubleClick?.(event);
+      if (event.defaultPrevented) {
+        return;
+      }
+      onActivate?.(event);
+      onOpen?.();
+    };
+
+    return (
+      <div
+        ref={ref}
+        className={cn('icon', kind, `label-tone-${labelTone}`, className)}
+        draggable={draggable}
+        onDoubleClick={handleDoubleClick}
+        style={
+          iconUrl ? { ...style, backgroundImage: `url("${iconUrl}")` } : style
+        }
+        {...rest}
+      >
+        <a href={href} {...linkProps} onClick={handleClick}>
+          <span>{label}</span>
+        </a>
+      </div>
+    );
+  },
+);

@@ -52,3 +52,28 @@ export {
   type PersistedWindowEntry,
   type DesktopPersistenceSite,
 } from './persistence';
+export {
+  ICON_GRID_ORIGIN_PX,
+  ICON_GRID_STEP_PX,
+  DESKTOP_ICON_SIZE_PX,
+  clampToIconGrid,
+  nearestFreePosition,
+  defaultPackedPosition,
+  siteDesktopIconId,
+  type IconPoint,
+  type IconBox,
+} from './iconGrid';
+export {
+  DESKTOP_ICONS_STORAGE_KEY,
+  iconsStorageKeyFromWindowsKey,
+  loadPersistedDesktopIcons,
+  savePersistedDesktopIcons,
+  type PersistedDesktopIconsState,
+  type PersistedIconEntry,
+} from './iconPersistence';
+export { DesktopIcon, type DesktopIconProps } from './DesktopIcon';
+export {
+  DesktopIconLayer,
+  type DesktopIconLayerProps,
+  type DesktopIconSite,
+} from './DesktopIconLayer';

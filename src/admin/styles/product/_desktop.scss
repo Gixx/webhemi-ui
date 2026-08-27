@@ -20,15 +20,23 @@
 }
 
 .dashboard > .icon-list {
+  /* Absolute children are positioned against `.dashboard` (position: relative). */
   position: static;
-  display: flex;
-  flex-direction: column;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  /* Former body padding — icons stay inset; maximized windows go edge-to-edge. */
-  padding: 20px 20px 44px;
+  /* Former body/icon padding is ICON_GRID_ORIGIN_PX on each icon left/top. */
+  padding: 0;
   box-sizing: border-box;
-  max-height: 100vh;
+  pointer-events: none;
+}
+
+.dashboard > .icon-list > .icon {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.dashboard > .icon-list > .icon.is-dragging {
+  cursor: move;
+  z-index: 1;
 }
 
 .dashboard > .desktop-window {
@@ -138,10 +146,6 @@
 .sb-admin-desktop-docs .dashboard {
   min-height: 100%;
   height: 100%;
-}
-
-.sb-admin-desktop-docs .dashboard > .icon-list {
-  max-height: calc(100% - 40px);
 }
 
 .sb-admin-desktop-docs #toolbar {

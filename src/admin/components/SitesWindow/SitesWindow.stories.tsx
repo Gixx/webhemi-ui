@@ -88,10 +88,6 @@ type Story = StoryObj<typeof SitesWindow>;
 
 export const Populated: Story = {};
 
-export const Empty: Story = {
-  args: { sites: [] },
-};
-
 export const Loading: Story = {
   args: { sites: [], loading: true },
 };

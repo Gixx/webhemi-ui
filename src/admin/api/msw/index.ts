@@ -10,7 +10,6 @@ export {
   createAdminApiHandlers,
   createEmptyPermissionsHandlers,
   createEmptyRolesHandlers,
-  createEmptySitesHandlers,
   createEmptyUsersHandlers,
   createFailingPermissionsListHandlers,
   createFailingRolesListHandlers,

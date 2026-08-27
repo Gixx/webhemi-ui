@@ -1919,11 +1919,6 @@ export function createAdminApiHandlers(
   ];
 }
 
-/** Empty Sites list (still returns hosts/settings). */
-export function createEmptySitesHandlers(): RequestHandler[] {
-  return createAdminApiHandlers({ sites: [], hosts: [] });
-}
-
 /** List Sites fails with 500. */
 export function createFailingSitesListHandlers(): RequestHandler[] {
   return createAdminApiHandlers({ failListSites: true });
