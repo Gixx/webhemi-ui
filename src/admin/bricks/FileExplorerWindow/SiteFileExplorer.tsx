@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AdminApiClient } from '../../api';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import type { AdminApiClient, AdminApiResult } from '../../api';
+import type { AdminApiContentNode } from '../../api/types';
 import { StatusBar, StatusBarField, TitleBarControl, TitleBarControls } from '../../chrome';
 import { DesktopModal } from '../DesktopModal';
 import { MessageDialog } from '../MessageDialog';
@@ -31,6 +32,7 @@ import {
 } from './explorerTreeOps';
 import { FileExplorerWindow, type FileExplorerWindowProps } from './FileExplorerWindow';
 import type { ExplorerSelectModifiers } from './ExplorerContent';
+import { filterAllowedMediaUploads, MEDIA_UPLOAD_ACCEPT } from './mediaUploadPolicy';
 import {
   explorerContentItems,
   findExplorerItem,
@@ -70,8 +72,11 @@ export type SiteFileExplorerProps = Omit<
   | 'onProperties'
   | 'onSelectAll'
   | 'onItemsDrop'
+  | 'onOsFilesDrop'
+  | 'mediaUploadNotice'
   | 'onNewFolder'
   | 'onNewPage'
+  | 'onUploadMedia'
   | 'onRename'
   | 'statusBar'
   | 'statusBarVisible'
@@ -149,6 +154,7 @@ export function SiteFileExplorer({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [prompt, setPrompt] = useState<PromptKind | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
 
   const location = useMemo(() => findExplorerItem(forest, locationId), [forest, locationId]);
   const items = useMemo(() => explorerContentItems(location), [location]);
@@ -164,22 +170,52 @@ export function SiteFileExplorer({
   const hiddenCount = items.filter((item) => item.hidden).length;
   const statusItem = primarySelected ?? location;
 
-  const selectedMovable = useMemo(() => {
+  const selectedCuttable = useMemo(() => {
     if (!live) {
       return selectedItems;
     }
-    // API mode: nodes only for cut/move; media move deferred.
+    // Cut: content nodes only (site + media folders). Media assets use DnD reparent / Copy→link.
     return selectedItems.filter((item) => parseExplorerEntityId(item.id)?.type === 'node');
   }, [live, selectedItems]);
+
+  const selectedCopyable = useMemo(() => {
+    if (!live) {
+      return selectedItems;
+    }
+    return selectedItems.filter((item) => {
+      const ref = parseExplorerEntityId(item.id);
+      return ref?.type === 'node' || ref?.type === 'media';
+    });
+  }, [live, selectedItems]);
+
+  const locationIsSiteTree = Boolean(
+    location &&
+      (location.role === 'site' ||
+        (location.role === 'folder' &&
+          !isUnderMediaLibrary(forest, location.id, findExplorerParent))),
+  );
+  const locationIsMediaTree = Boolean(
+    location &&
+      (location.role === 'media-library' ||
+        (location.role === 'folder' &&
+          isUnderMediaLibrary(forest, location.id, findExplorerParent))),
+  );
 
   const canDelete =
     selectedItems.length > 0 &&
     selectedItems.every((item) => canDeleteExplorerItem(forest, item));
-  const canCutCopy = canCutOrCopyExplorerItems(forest, selectedMovable);
+  const canCut = canCutOrCopyExplorerItems(forest, selectedCuttable);
+  const canCopy = canCutOrCopyExplorerItems(forest, selectedCopyable);
+  const clipboardHasMedia =
+    clipboard?.items.some((item) => parseExplorerEntityId(item.id)?.type === 'media') ??
+    false;
   const canPaste =
     Boolean(clipboard) &&
-    (clipboard?.mode === 'cut' || clipboard?.mode === 'copy') &&
-    canPasteIntoExplorerLocation(forest, locationId, clipboard);
+    canPasteIntoExplorerLocation(forest, locationId, clipboard) &&
+    (!live ||
+      clipboard?.mode === 'cut' ||
+      (clipboard?.mode === 'copy' &&
+        (!clipboardHasMedia || locationIsSiteTree)));
   const canProperties = selectedItems.length === 1;
   const canSelectAll = items.length > 0;
   const canCreate = Boolean(
@@ -268,6 +304,85 @@ export function SiteFileExplorer({
     return base;
   };
 
+  const uploadMediaFiles = async (
+    files: File[],
+    folderNodeIdOverride?: number | null,
+  ) => {
+    if (!live || !api || siteId == null) {
+      return;
+    }
+    const ctx = resolveCreateContext();
+    if (!ctx || ctx.tree !== 'media') {
+      setErrorMessage('Media files can only be uploaded into the Media Library.');
+      return;
+    }
+    const { accepted, rejected } = filterAllowedMediaUploads(files);
+    if (accepted.length === 0) {
+      setErrorMessage(
+        'Only images, video, audio, PDF, and Office documents can be uploaded.',
+      );
+      return;
+    }
+    const folderNodeId =
+      folderNodeIdOverride !== undefined ? folderNodeIdOverride : ctx.parentId;
+    setBusy(true);
+    for (const file of accepted) {
+      const result = await api.uploadMedia(siteId, file, folderNodeId);
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        setBusy(false);
+        await reloadForest();
+        return;
+      }
+    }
+    if (rejected.length > 0) {
+      setErrorMessage(
+        `${rejected.length} file(s) skipped — only images, video, audio, PDF, and Office documents are allowed.`,
+      );
+    }
+    await reloadForest();
+    setBusy(false);
+  };
+
+  const handleUploadMediaClick = () => {
+    uploadInputRef.current?.click();
+  };
+
+  const handleUploadInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const list = event.target.files;
+    event.target.value = '';
+    if (!list || list.length === 0) {
+      return;
+    }
+    void uploadMediaFiles(Array.from(list));
+  };
+
+  const handleOsFilesDrop = (files: File[], targetFolderId?: string | null) => {
+    let folderNodeId: number | null | undefined;
+    if (targetFolderId) {
+      const target = findExplorerItem(forest, targetFolderId);
+      if (!target || !isExplorerLocation(target) || target.disabled) {
+        return;
+      }
+      if (target.role === 'media-library') {
+        folderNodeId = null;
+      } else if (target.role === 'folder') {
+        if (!isUnderMediaLibrary(forest, target.id, findExplorerParent)) {
+          setErrorMessage('Media files can only be uploaded into the Media Library.');
+          return;
+        }
+        const ref = parseExplorerEntityId(target.id);
+        if (!ref || ref.type !== 'node') {
+          return;
+        }
+        folderNodeId = ref.id;
+      } else {
+        return;
+      }
+    }
+    void uploadMediaFiles(files, folderNodeId);
+  };
+
   const handleOpen = (item: ExplorerItem) => {
     if (item.role === 'settings') {
       onOpenSiteSettings?.();
@@ -332,15 +447,15 @@ export function SiteFileExplorer({
   };
 
   const handleCut = () => {
-    if (!canCutCopy || selectedMovable.length === 0) {
+    if (!canCut || selectedCuttable.length === 0) {
       return;
     }
-    const sourceParent = findExplorerParent(forest, selectedMovable[0].id);
+    const sourceParent = findExplorerParent(forest, selectedCuttable[0].id);
     if (!sourceParent) {
       return;
     }
     if (
-      selectedMovable.some(
+      selectedCuttable.some(
         (item) => findExplorerParent(forest, item.id)?.id !== sourceParent.id,
       )
     ) {
@@ -348,18 +463,18 @@ export function SiteFileExplorer({
     }
     setClipboard({
       mode: 'cut',
-      items: cloneExplorerForest(selectedMovable),
+      items: cloneExplorerForest(selectedCuttable),
       sourceParentId: sourceParent.id,
     });
   };
 
   const handleCopy = () => {
-    if (!canCutOrCopyExplorerItems(forest, selectedMovable) || selectedMovable.length === 0) {
+    if (!canCopy || selectedCopyable.length === 0) {
       return;
     }
     setClipboard({
       mode: 'copy',
-      items: cloneExplorerForest(selectedMovable),
+      items: cloneExplorerForest(selectedCopyable),
       sourceParentId: null,
     });
   };
@@ -389,10 +504,27 @@ export function SiteFileExplorer({
     if (!ctx) {
       return;
     }
+    if (clipboardHasMedia && ctx.tree !== 'site') {
+      setErrorMessage('Media library items can only be linked into the site tree.');
+      return;
+    }
     setBusy(true);
     for (const item of clipboard.items) {
       const ref = parseExplorerEntityId(item.id);
-      if (!ref || ref.type !== 'node') {
+      if (!ref) {
+        continue;
+      }
+      if (ref.type === 'media') {
+        if (clipboard.mode !== 'copy') {
+          continue;
+        }
+        const result = await createMediaRefLink(api, siteId, ref.id, item.label, ctx.parentId);
+        if (!result.ok) {
+          setErrorMessage(result.error.message);
+          setBusy(false);
+          await reloadForest();
+          return;
+        }
         continue;
       }
       const result =
@@ -526,6 +658,7 @@ export function SiteFileExplorer({
     if (!target) {
       return;
     }
+    const targetUnderMedia = isUnderMediaLibrary(forest, target.id, findExplorerParent);
     const ctx =
       target.role === 'folder'
         ? (() => {
@@ -534,28 +667,61 @@ export function SiteFileExplorer({
               return null;
             }
             return {
-              parentId: ref.id,
-              tree: isUnderMediaLibrary(forest, target.id, findExplorerParent)
-                ? ('media' as const)
-                : ('site' as const),
+              parentId: ref.id as number | null,
+              tree: targetUnderMedia ? ('media' as const) : ('site' as const),
             };
           })()
-        : apiParentContext(target);
+        : target.role === 'media-library'
+          ? { parentId: null as number | null, tree: 'media' as const }
+          : apiParentContext(target);
     if (!ctx) {
       return;
     }
     setBusy(true);
     for (const id of itemIds) {
       const ref = parseExplorerEntityId(id);
-      if (!ref || ref.type !== 'node') {
+      if (!ref) {
         continue;
       }
-      const result = await api.updateContentNode(siteId, ref.id, { parentId: ctx.parentId });
-      if (!result.ok) {
-        setErrorMessage(result.error.message);
-        setBusy(false);
-        await reloadForest();
-        return;
+      if (ref.type === 'media') {
+        if (ctx.tree === 'media') {
+          const result = await api.updateMedia(siteId, ref.id, {
+            folderNodeId: ctx.parentId,
+          });
+          if (!result.ok) {
+            setErrorMessage(result.error.message);
+            setBusy(false);
+            await reloadForest();
+            return;
+          }
+        } else {
+          const item = findExplorerItem(forest, id);
+          const result = await createMediaRefLink(
+            api,
+            siteId,
+            ref.id,
+            item?.label ?? 'Media',
+            ctx.parentId,
+          );
+          if (!result.ok) {
+            setErrorMessage(result.error.message);
+            setBusy(false);
+            await reloadForest();
+            return;
+          }
+        }
+        continue;
+      }
+      if (ctx.tree === 'media' || ctx.tree === 'site') {
+        const result = await api.updateContentNode(siteId, ref.id, {
+          parentId: ctx.parentId,
+        });
+        if (!result.ok) {
+          setErrorMessage(result.error.message);
+          setBusy(false);
+          await reloadForest();
+          return;
+        }
       }
     }
     setClipboard(null);
@@ -716,7 +882,7 @@ export function SiteFileExplorer({
         }`;
 
   const canUndo = live ? softDeleteUndo != null : undoEntry != null;
-  const copyHandler = canCutCopy ? handleCopy : undefined;
+  const copyHandler = canCopy ? handleCopy : undefined;
 
   return (
     <div className="site-file-explorer">
@@ -736,6 +902,10 @@ export function SiteFileExplorer({
         onSelect={handleSelect}
         onOpen={handleOpen}
         onItemsDrop={handleItemsDrop}
+        onOsFilesDrop={
+          live && locationIsMediaTree ? handleOsFilesDrop : undefined
+        }
+        mediaUploadNotice={live && locationIsMediaTree}
         onLevelUp={() => {
           if (!parent) {
             return;
@@ -745,15 +915,20 @@ export function SiteFileExplorer({
         }}
         levelUpDisabled={!parent}
         onClose={onClose}
-        onCut={canCutCopy ? handleCut : undefined}
+        onCut={canCut ? handleCut : undefined}
         onCopy={copyHandler}
         onPaste={canPaste ? handlePaste : undefined}
         onDelete={canDelete ? handleDelete : undefined}
         onUndo={canUndo ? handleUndo : undefined}
         onNewFolder={live && canCreate ? () => setPrompt('new-folder') : undefined}
         onNewPage={
-          live && canCreate && resolveCreateContext()?.tree === 'site'
+          live && canCreate && locationIsSiteTree
             ? () => setPrompt('new-page')
+            : undefined
+        }
+        onUploadMedia={
+          live && canCreate && locationIsMediaTree
+            ? handleUploadMediaClick
             : undefined
         }
         onRename={live && canRename ? () => setPrompt('rename') : undefined}
@@ -836,6 +1011,50 @@ export function SiteFileExplorer({
           />
         </DesktopModal>
       ) : null}
+      <input
+        ref={uploadInputRef}
+        type="file"
+        className="file-input-native"
+        accept={MEDIA_UPLOAD_ACCEPT}
+        multiple
+        tabIndex={-1}
+        aria-hidden
+        onChange={handleUploadInputChange}
+      />
     </div>
   );
+}
+
+function mediaRefTitleAndSlug(label: string): { title: string; slug: string } {
+  const title = label.trim() || 'Media';
+  const withoutExt = title.replace(/\.[^.]+$/, '');
+  return { title, slug: slugifyExplorerTitle(withoutExt || title) };
+}
+
+/** Create a site-tree media_ref link; retry slug on conflict. */
+async function createMediaRefLink(
+  api: AdminApiClient,
+  siteId: number,
+  mediaAssetId: number,
+  label: string,
+  parentId: number | null,
+): Promise<AdminApiResult<AdminApiContentNode>> {
+  const { title, slug: baseSlug } = mediaRefTitleAndSlug(label);
+  let last: AdminApiResult<AdminApiContentNode> | null = null;
+  for (let n = 0; n < 30; n += 1) {
+    const slug = n === 0 ? baseSlug : `${baseSlug}-${n + 1}`;
+    last = await api.createContentNode(siteId, {
+      tree: 'site',
+      kind: 'media_ref',
+      parentId,
+      slug,
+      title,
+      mediaAssetId,
+      publication: 'published',
+    });
+    if (last.ok || last.error.code !== 'slug_taken') {
+      return last;
+    }
+  }
+  return last!;
 }

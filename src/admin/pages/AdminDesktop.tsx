@@ -11,6 +11,7 @@ import {
   buildEmptySiteExplorerTree,
   SiteFileExplorer,
   parseExplorerEntityId,
+  useBlockOsFileWindowNavigation,
   type ExplorerItem,
 } from '../bricks/FileExplorerWindow';
 import { DocumentEditorWindow } from '../bricks/DocumentEditor';
@@ -283,6 +284,8 @@ export function AdminDesktop({
   locationSearch,
   className,
 }: AdminDesktopProps) {
+  useBlockOsFileWindowNavigation();
+
   const storageKey = persistenceKey === false ? null : persistenceKey;
   const persistedRef = useRef<PersistedDesktopState | null>(
     storageKey ? loadPersistedDesktop(storageKey) : null,

@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { FieldBorder } from '../../chrome/FieldBorder';
+import { Scrollable } from '../../chrome/Scrollable';
 import { TreeToggle, TreeView } from '../../chrome/TreeView';
 import { cn } from '../../../lib/cn';
 import { PaneWindowShell, type PaneWindowShellProps } from '../_lib/PaneWindowShell';
 import { ExplorerContent } from './ExplorerContent';
-import { endExplorerDrag, readExplorerDragIds } from './explorerDnd';
+import {
+  dataTransferHasOsFiles,
+  endExplorerDrag,
+  isExplorerInternalDrag,
+  readExplorerDragIds,
+} from './explorerDnd';
 import { ExplorerMenuBar } from './ExplorerMenuBar';
 import { ExplorerSplitter } from './ExplorerSplitter';
 import { ExplorerToolbar } from './ExplorerToolbar';
@@ -50,6 +56,10 @@ export type FileExplorerWindowProps = Omit<PaneWindowShellProps, 'children' | 'o
   onOpen?: (item: ExplorerItem) => void;
   /** Drop dragged content ids onto a location (content folder or tree node). */
   onItemsDrop?: (itemIds: string[], targetId: string) => void;
+  /** OS file drop in the content pane (Media Library upload). */
+  onOsFilesDrop?: (files: File[], targetFolderId?: string | null) => void;
+  /** Pale yellow Media Library hint above the file list. */
+  mediaUploadNotice?: boolean;
   onLevelUp?: () => void;
   /** When true, Up is disabled (forest root / no parent). */
   levelUpDisabled?: boolean;
@@ -63,6 +73,7 @@ export type FileExplorerWindowProps = Omit<PaneWindowShellProps, 'children' | 'o
   onClose?: () => void;
   onNewFolder?: () => void;
   onNewPage?: () => void;
+  onUploadMedia?: () => void;
   onRename?: () => void;
   onSelectAll?: () => void;
   onRefresh?: () => void;
@@ -302,6 +313,8 @@ export function FileExplorerWindow({
   onSelect,
   onOpen,
   onItemsDrop,
+  onOsFilesDrop,
+  mediaUploadNotice = false,
   onLevelUp,
   levelUpDisabled = false,
   onCut,
@@ -313,6 +326,7 @@ export function FileExplorerWindow({
   onClose,
   onNewFolder,
   onNewPage,
+  onUploadMedia,
   onRename,
   onSelectAll,
   onRefresh,
@@ -366,6 +380,30 @@ export function FileExplorerWindow({
     items.find((item) => item.id === primarySelectedId) ??
     null;
 
+  const onContentHostDragOver = (event: ReactDragEvent) => {
+    if (!onOsFilesDrop || !dataTransferHasOsFiles(event.dataTransfer) || isExplorerInternalDrag()) {
+      return;
+    }
+    event.preventDefault();
+    try {
+      event.dataTransfer.dropEffect = 'copy';
+    } catch {
+      // ignore
+    }
+  };
+
+  const onContentHostDrop = (event: ReactDragEvent) => {
+    if (!onOsFilesDrop || !dataTransferHasOsFiles(event.dataTransfer) || isExplorerInternalDrag()) {
+      return;
+    }
+    event.preventDefault();
+    const list = event.dataTransfer.files;
+    if (!list || list.length === 0) {
+      return;
+    }
+    onOsFilesDrop(Array.from(list), null);
+  };
+
   return (
     <PaneWindowShell
       className={cn('w-window-xl file-explorer-window', className)}
@@ -388,6 +426,7 @@ export function FileExplorerWindow({
           fileOpenDisabled={!selectedItem}
           onNewFolder={onNewFolder}
           onNewPage={onNewPage}
+          onUploadMedia={onUploadMedia}
           onRename={onRename}
           onDelete={onDelete}
           onProperties={onProperties}
@@ -433,16 +472,35 @@ export function FileExplorerWindow({
           ) : (
             <div className="explorer-splitter is-static" aria-hidden />
           )}
-          <FieldBorder scrollable className="panel explorer-content">
-            <ExplorerContent
-              view={view}
-              items={items}
-              selectedIds={selectedIds}
-              cutItemIds={cutItemIds}
-              onSelect={onSelect}
-              onOpen={onOpen}
-              onItemsDrop={onItemsDrop}
-            />
+          <FieldBorder
+            className="panel explorer-content-host"
+            {...(onOsFilesDrop
+              ? {
+                  'data-media-upload-dropzone': 'true',
+                  onDragOver: onContentHostDragOver,
+                  onDrop: onContentHostDrop,
+                }
+              : {})}
+          >
+            {mediaUploadNotice ? (
+              <div className="explorer-media-notice" role="status">
+                <span className="explorer-media-notice-text">
+                  Drag and drop media files from your computer
+                </span>
+              </div>
+            ) : null}
+            <Scrollable className="explorer-content">
+              <ExplorerContent
+                view={view}
+                items={items}
+                selectedIds={selectedIds}
+                cutItemIds={cutItemIds}
+                onSelect={onSelect}
+                onOpen={onOpen}
+                onItemsDrop={onItemsDrop}
+                onOsFilesDrop={onOsFilesDrop}
+              />
+            </Scrollable>
           </FieldBorder>
         </div>
       </div>

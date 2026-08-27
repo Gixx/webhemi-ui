@@ -51,3 +51,4 @@ export {
   buildDemoSiteExplorerTree,
   type SiteExplorerIdentity,
 } from './FileExplorerWindow.data';
+export { useBlockOsFileWindowNavigation } from './useBlockOsFileWindowNavigation';

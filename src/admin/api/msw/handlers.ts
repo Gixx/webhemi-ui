@@ -204,6 +204,7 @@ export function createAdminApiHandlers(
   /** In-memory explorer forests per site (Slice 2 Storybook). */
   const explorerForests = new Map<number, ExplorerItem[]>();
   let nextNodeId = 1000;
+  let nextMediaId = 5000;
   /** Persisted document bodies keyed by `siteId:nodeId`. */
   const nodeBodies = new Map<string, string | null>();
   /** Publication status keyed by `siteId:nodeId`. */
@@ -1540,15 +1541,35 @@ export function createAdminApiHandlers(
         slug?: string;
         parentId?: number | null;
         tree?: string;
+        mediaAssetId?: number | null;
+        publication?: string;
       };
       const id = nextNodeId++;
+      const kind =
+        body.kind === 'folder'
+          ? 'folder'
+          : body.kind === 'media_ref'
+            ? 'media_ref'
+            : body.kind === 'redirect'
+              ? 'redirect'
+              : 'document';
       const item: ExplorerItem = {
         id: `node-${id}`,
         label: body.title?.trim() || 'Untitled',
-        kind: body.kind === 'folder' ? 'folder' : 'file-document',
-        role: body.kind === 'folder' ? 'folder' : 'document',
-        typeLabel: body.kind === 'folder' ? 'Folder' : 'HTML Document',
-        children: body.kind === 'folder' ? [] : undefined,
+        kind:
+          kind === 'folder'
+            ? 'folder'
+            : kind === 'media_ref'
+              ? 'file-image'
+              : 'file-document',
+        role: kind === 'folder' ? 'folder' : 'document',
+        typeLabel:
+          kind === 'folder'
+            ? 'Folder'
+            : kind === 'media_ref'
+              ? 'Media reference'
+              : 'HTML Document',
+        children: kind === 'folder' ? [] : undefined,
       };
       const parentExplorerId =
         body.parentId == null ? null : `node-${body.parentId}`;
@@ -1573,11 +1594,12 @@ export function createAdminApiHandlers(
         parent.children = [...(parent.children ?? []), item];
       }
       explorerForests.set(siteId, forest);
-      if (body.kind !== 'folder') {
+      if (kind !== 'folder') {
         nodeBodies.set(`${siteId}:${id}`, null);
       }
-      nodePublications.set(`${siteId}:${id}`, 'draft');
-      item.publication = 'draft';
+      const publication = body.publication === 'published' ? 'published' : 'draft';
+      nodePublications.set(`${siteId}:${id}`, publication);
+      item.publication = publication;
       return HttpResponse.json(
         {
           data: {
@@ -1585,14 +1607,14 @@ export function createAdminApiHandlers(
             siteId,
             parentId: body.parentId ?? null,
             tree: body.tree === 'media' ? 'media' : 'site',
-            kind: body.kind === 'folder' ? 'folder' : 'document',
-            folderType: body.kind === 'folder' ? 'normal' : null,
+            kind,
+            folderType: kind === 'folder' ? 'normal' : null,
             slug: body.slug ?? 'untitled',
             title: item.label,
             body: null,
             redirectTarget: null,
-            mediaAssetId: null,
-            publication: 'draft',
+            mediaAssetId: kind === 'media_ref' ? (body.mediaAssetId ?? null) : null,
+            publication,
             publishAt: null,
             hidden: false,
             sortOrder: 0,
@@ -1881,6 +1903,166 @@ export function createAdminApiHandlers(
     http.delete('/admin/api/sites/:siteId/nodes/:id/purge', ({ params }) => {
       return HttpResponse.json({
         data: { id: Number(params.id), purged: true },
+      });
+    }),
+
+    http.post('/admin/api/sites/:siteId/media', async ({ params, request }) => {
+      const siteId = Number(params.siteId);
+      const forest = forestForSite(siteId);
+      const form = await request.formData();
+      const file = form.get('file');
+      if (!(file instanceof File)) {
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'validation_failed',
+              message: 'Multipart file field "file" is required.',
+            },
+          },
+          { status: 422 },
+        );
+      }
+      const rawFolder = form.get('folderNodeId');
+      const folderNodeId =
+        rawFolder == null || rawFolder === '' ? null : Number(rawFolder);
+      const id = nextMediaId++;
+      const mime = file.type || 'application/octet-stream';
+      const kind =
+        mime.startsWith('video/')
+          ? ('file-video' as const)
+          : mime.startsWith('audio/')
+            ? ('file-audio' as const)
+            : mime.startsWith('image/')
+              ? ('file-image' as const)
+              : ('file-document' as const);
+      const item: ExplorerItem = {
+        id: `media-${id}`,
+        label: file.name || 'upload.bin',
+        kind,
+        role: 'media-asset',
+        typeLabel: mime,
+        sizeBytes: file.size,
+      };
+      const parentExplorerId =
+        folderNodeId == null ? null : `node-${folderNodeId}`;
+      const removeNothing = forest;
+      const findNode = (nodes: ExplorerItem[]): ExplorerItem | null => {
+        for (const node of nodes) {
+          if (parentExplorerId == null && node.role === 'media-library') {
+            return node;
+          }
+          if (parentExplorerId != null && node.id === parentExplorerId) {
+            return node;
+          }
+          if (node.children) {
+            const hit = findNode(node.children);
+            if (hit) {
+              return hit;
+            }
+          }
+        }
+        return null;
+      };
+      const parent = findNode(removeNothing);
+      if (parent) {
+        parent.children = [...(parent.children ?? []), item];
+      }
+      explorerForests.set(siteId, forest);
+      return HttpResponse.json(
+        {
+          data: {
+            id,
+            siteId,
+            folderNodeId,
+            contentHash: '0'.repeat(64),
+            storageKey: 'msw',
+            mimeType: mime,
+            byteSize: file.size,
+            originalFilename: file.name || 'upload.bin',
+            deletedAt: null,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            deduped: false,
+          },
+        },
+        { status: 201 },
+      );
+    }),
+
+    http.patch('/admin/api/sites/:siteId/media/:id', async ({ params, request }) => {
+      const siteId = Number(params.siteId);
+      const mediaId = Number(params.id);
+      const forest = forestForSite(siteId);
+      const body = (await request.json()) as { folderNodeId?: number | null };
+      const mediaExplorerId = `media-${mediaId}`;
+      const findById = (nodes: ExplorerItem[], id: string): ExplorerItem | null => {
+        for (const node of nodes) {
+          if (node.id === id) {
+            return node;
+          }
+          if (node.children) {
+            const hit = findById(node.children, id);
+            if (hit) {
+              return hit;
+            }
+          }
+        }
+        return null;
+      };
+      const asset = findById(forest, mediaExplorerId);
+      if (!asset) {
+        return HttpResponse.json(
+          { error: { code: 'not_found', message: 'Media asset not found.' } },
+          { status: 404 },
+        );
+      }
+      const parentExplorerId =
+        body.folderNodeId == null ? null : `node-${body.folderNodeId}`;
+      const removeFrom = (nodes: ExplorerItem[]): ExplorerItem[] =>
+        nodes
+          .filter((node) => node.id !== mediaExplorerId)
+          .map((node) =>
+            node.children
+              ? { ...node, children: removeFrom(node.children) }
+              : node,
+          );
+      let next = removeFrom(forest);
+      const findNode = (nodes: ExplorerItem[]): ExplorerItem | null => {
+        for (const node of nodes) {
+          if (parentExplorerId == null && node.role === 'media-library') {
+            return node;
+          }
+          if (parentExplorerId != null && node.id === parentExplorerId) {
+            return node;
+          }
+          if (node.children) {
+            const hit = findNode(node.children);
+            if (hit) {
+              return hit;
+            }
+          }
+        }
+        return null;
+      };
+      const parent = findNode(next);
+      if (parent) {
+        parent.children = [...(parent.children ?? []), asset];
+      }
+      explorerForests.set(siteId, next);
+      return HttpResponse.json({
+        data: {
+          id: mediaId,
+          siteId,
+          folderNodeId: body.folderNodeId ?? null,
+          contentHash: '0'.repeat(64),
+          storageKey: 'msw',
+          mimeType: 'application/octet-stream',
+          byteSize: asset.sizeBytes ?? 0,
+          originalFilename: asset.label,
+          deletedAt: null,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
       });
     }),
 

@@ -43,6 +43,13 @@ ul.tree-view ul {
   border-left: 1px dotted #808080;
 }
 
+/* Deeper nests: only padding indents. Extra margin pushed the next vertical
+ * rule under the folder glyph instead of under [-] (parent toggle already sits
+ * on the previous dotted column via margin-left: -22px below). */
+ul.tree-view ul ul {
+  margin-left: 0;
+}
+
 ul.tree-view ul > li {
   position: relative;
 }

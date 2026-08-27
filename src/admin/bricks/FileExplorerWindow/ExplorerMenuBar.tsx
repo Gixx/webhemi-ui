@@ -18,7 +18,10 @@ export type ExplorerMenuBarProps = {
   onFileOpen?: () => void;
   fileOpenDisabled?: boolean;
   onNewFolder?: () => void;
+  /** Site tree: New Page. Media library: omitted in favor of Upload. */
   onNewPage?: () => void;
+  /** Media library: File → Upload… (file picker). Replaces New Page in the menu. */
+  onUploadMedia?: () => void;
   onRename?: () => void;
   onDelete?: () => void;
   onProperties?: () => void;
@@ -53,6 +56,7 @@ function buildMenus(props: ExplorerMenuBarProps): Record<MenuId, AdminMenuItem[]
     fileOpenDisabled = false,
     onNewFolder,
     onNewPage,
+    onUploadMedia,
     onRename,
     onDelete,
     onProperties,
@@ -78,14 +82,23 @@ function buildMenus(props: ExplorerMenuBarProps): Record<MenuId, AdminMenuItem[]
         disabled: !onNewFolder,
         onSelect: onNewFolder,
       },
-      {
-        kind: 'item',
-        id: 'new-page',
-        label: 'New Page',
-        accessKey: 'N',
-        disabled: !onNewPage,
-        onSelect: onNewPage,
-      },
+      onUploadMedia
+        ? {
+            kind: 'item' as const,
+            id: 'upload-media',
+            label: 'Upload…',
+            accessKey: 'U',
+            disabled: false,
+            onSelect: onUploadMedia,
+          }
+        : {
+            kind: 'item' as const,
+            id: 'new-page',
+            label: 'New Page',
+            accessKey: 'N',
+            disabled: !onNewPage,
+            onSelect: onNewPage,
+          },
       { kind: 'separator', id: 'file-sep-1' },
       {
         kind: 'item',

@@ -504,6 +504,15 @@ export function createAdminApiClient(options: AdminApiClientOptions = {}) {
       }
       return requestMultipart<AdminApiMediaAsset>(`/sites/${siteId}/media`, form);
     },
+    updateMedia: (
+      siteId: number,
+      mediaId: number,
+      body: { folderNodeId: number | null },
+    ) =>
+      request<AdminApiMediaAsset>(`/sites/${siteId}/media/${mediaId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
     deleteMedia: (siteId: number, mediaId: number) =>
       request<AdminApiMediaAsset>(`/sites/${siteId}/media/${mediaId}`, {
         method: 'DELETE',

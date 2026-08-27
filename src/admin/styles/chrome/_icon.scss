@@ -30,14 +30,22 @@
 }
 
 .icon > a > span {
-  display: inline-block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  box-sizing: border-box;
   width: 88px;
-  max-height: 38px;
+  max-height: 30px; /* 2 × line-height */
+  margin: 0 auto;
   line-height: 15px;
   font-family: inherit;
   font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: center;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .icon > a:focus {

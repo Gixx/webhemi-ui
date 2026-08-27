@@ -4,8 +4,10 @@ import { Table, TableRow } from '../../chrome/Table';
 import { cn } from '../../../lib/cn';
 import {
   beginExplorerDrag,
+  dataTransferHasOsFiles,
   endExplorerDrag,
   EXPLORER_DND_MIME,
+  isExplorerInternalDrag,
   readExplorerDragIds,
 } from './explorerDnd';
 import {
@@ -34,6 +36,11 @@ export type ExplorerContentProps = {
   onOpen?: (item: ExplorerItem) => void;
   /** Drop selected/dragged ids onto a location item (folder / library). */
   onItemsDrop?: (itemIds: string[], targetId: string) => void;
+  /**
+   * OS file drop onto the content pane (or a folder row).
+   * `targetFolderId` is set when dropped onto a folder location item.
+   */
+  onOsFilesDrop?: (files: File[], targetFolderId?: string | null) => void;
 };
 
 function Glyph({ kind }: { kind: ExplorerItem['kind'] }) {
@@ -52,10 +59,22 @@ function modifiersFromEvent(event: {
   };
 }
 
+function readOsFiles(event: ReactDragEvent): File[] {
+  const list = event.dataTransfer?.files;
+  if (!list || list.length === 0) {
+    return [];
+  }
+  return Array.from(list);
+}
+
+function canAcceptOsFiles(event: ReactDragEvent, onOsFilesDrop?: ExplorerContentProps['onOsFilesDrop']): boolean {
+  return Boolean(onOsFilesDrop) && dataTransferHasOsFiles(event.dataTransfer) && !isExplorerInternalDrag();
+}
+
 /**
  * Right-pane content: large-icons / list / details.
  * Click selects (Ctrl/Cmd toggles, Shift ranges); double-click opens.
- * Drag onto folder locations to move.
+ * Drag onto folder locations to move; OS files upload when `onOsFilesDrop` is set.
  */
 export function ExplorerContent({
   view,
@@ -65,10 +84,12 @@ export function ExplorerContent({
   onSelect,
   onOpen,
   onItemsDrop,
+  onOsFilesDrop,
 }: ExplorerContentProps) {
   const selected = new Set(selectedIds);
   const cut = new Set(cutItemIds);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [osDragOver, setOsDragOver] = useState(false);
 
   const openItem = (item: ExplorerItem) => {
     onOpen?.(item);
@@ -96,6 +117,19 @@ export function ExplorerContent({
   const canDropOn = (item: ExplorerItem) => isExplorerLocation(item) && !item.disabled;
 
   const onDragOverItem = (item: ExplorerItem, event: ReactDragEvent) => {
+    if (canAcceptOsFiles(event, onOsFilesDrop) && canDropOn(item)) {
+      event.preventDefault();
+      event.stopPropagation();
+      try {
+        event.dataTransfer.dropEffect = 'copy';
+      } catch {
+        // ignore
+      }
+      if (dragOverId !== item.id) {
+        setDragOverId(item.id);
+      }
+      return;
+    }
     if (!onItemsDrop || !canDropOn(item)) {
       return;
     }
@@ -117,6 +151,17 @@ export function ExplorerContent({
   };
 
   const onDropItem = (item: ExplorerItem, event: ReactDragEvent) => {
+    if (canAcceptOsFiles(event, onOsFilesDrop) && canDropOn(item)) {
+      event.preventDefault();
+      event.stopPropagation();
+      setDragOverId(null);
+      setOsDragOver(false);
+      const files = readOsFiles(event);
+      if (files.length > 0) {
+        onOsFilesDrop?.(files, item.id);
+      }
+      return;
+    }
     if (!onItemsDrop || !canDropOn(item)) {
       return;
     }
@@ -130,6 +175,41 @@ export function ExplorerContent({
     onItemsDrop(ids, item.id);
   };
 
+  const onDragOverPane = (event: ReactDragEvent) => {
+    if (!canAcceptOsFiles(event, onOsFilesDrop)) {
+      return;
+    }
+    event.preventDefault();
+    try {
+      event.dataTransfer.dropEffect = 'copy';
+    } catch {
+      // ignore
+    }
+    if (!osDragOver) {
+      setOsDragOver(true);
+    }
+  };
+
+  const onDragLeavePane = (event: ReactDragEvent) => {
+    if (event.currentTarget === event.target) {
+      setOsDragOver(false);
+    }
+  };
+
+  const onDropPane = (event: ReactDragEvent) => {
+    if (!canAcceptOsFiles(event, onOsFilesDrop)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    setOsDragOver(false);
+    setDragOverId(null);
+    const files = readOsFiles(event);
+    if (files.length > 0) {
+      onOsFilesDrop?.(files, null);
+    }
+  };
+
   const itemClass = (item: ExplorerItem) =>
     cn(
       item.hidden && 'is-hidden',
@@ -138,9 +218,24 @@ export function ExplorerContent({
       dragOverId === item.id && 'is-drag-over',
     );
 
+  const paneClass = cn(
+    'explorer-content-inner',
+    view,
+    osDragOver && 'is-os-file-drag-over',
+    onOsFilesDrop && 'is-os-file-dropzone',
+  );
+
+  const paneHandlers = onOsFilesDrop
+    ? {
+        onDragOver: onDragOverPane,
+        onDragLeave: onDragLeavePane,
+        onDrop: onDropPane,
+      }
+    : {};
+
   if (view === 'large-icons') {
     return (
-      <div className="explorer-content-inner large-icons">
+      <div className={paneClass} {...paneHandlers}>
         {items.map((item) => (
           <SystemIcon
             key={item.id}
@@ -163,7 +258,7 @@ export function ExplorerContent({
 
   if (view === 'list') {
     return (
-      <div className="explorer-content-inner list">
+      <div className={paneClass} {...paneHandlers}>
         {items.map((item) => (
           <a
             key={item.id}
@@ -192,7 +287,7 @@ export function ExplorerContent({
   }
 
   return (
-    <div className="explorer-content-inner details">
+    <div className={paneClass} {...paneHandlers}>
       <Table className="explorer-details">
         <thead>
           <tr>

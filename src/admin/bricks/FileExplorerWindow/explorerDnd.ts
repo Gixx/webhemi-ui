@@ -24,6 +24,22 @@ export function endExplorerDrag(): void {
   activeDragIds = [];
 }
 
+/** True while an in-explorer item drag is active (not OS file drop). */
+export function isExplorerInternalDrag(): boolean {
+  return activeDragIds.length > 0;
+}
+
+export function dataTransferHasOsFiles(dataTransfer: DataTransfer | null | undefined): boolean {
+  if (!dataTransfer) {
+    return false;
+  }
+  try {
+    return Array.from(dataTransfer.types).includes('Files');
+  } catch {
+    return false;
+  }
+}
+
 export function readExplorerDragIds(event: ReactDragEvent | DragEvent): string[] {
   const data = event.dataTransfer;
   if (!data) {
