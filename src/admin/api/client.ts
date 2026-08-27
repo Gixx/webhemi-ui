@@ -470,6 +470,15 @@ export function createAdminApiClient(options: AdminApiClientOptions = {}) {
         method: 'POST',
         body: JSON.stringify(body),
       }),
+    copyContentNode: (
+      siteId: number,
+      nodeId: number,
+      body: { parentId?: number | null } = {},
+    ) =>
+      request<AdminApiContentNode>(`/sites/${siteId}/nodes/${nodeId}/copy`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
     updateContentNode: (siteId: number, nodeId: number, body: UpdateContentNodeBody) =>
       request<AdminApiContentNode>(`/sites/${siteId}/nodes/${nodeId}`, {
         method: 'PATCH',

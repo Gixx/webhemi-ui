@@ -12,6 +12,9 @@ import {
   buildDemoSiteExplorerTree,
   buildEmptySiteExplorerTree,
 } from '../../bricks/FileExplorerWindow/FileExplorerWindow.data';
+import {
+  pasteExplorerClipboard,
+} from '../../bricks/FileExplorerWindow/explorerTreeOps';
 import type { ExplorerItem } from '../../bricks/FileExplorerWindow/types';
 import {
   MSW_DEFAULT_SETTINGS,
@@ -1590,6 +1593,88 @@ export function createAdminApiHandlers(
             redirectTarget: null,
             mediaAssetId: null,
             publication: 'draft',
+            publishAt: null,
+            hidden: false,
+            sortOrder: 0,
+            deletedAt: null,
+            originalParentId: null,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          },
+        },
+        { status: 201 },
+      );
+    }),
+
+    http.post('/admin/api/sites/:siteId/nodes/:id/copy', async ({ params, request }) => {
+      const siteId = Number(params.siteId);
+      const nodeId = Number(params.id);
+      const forest = forestForSite(siteId);
+      const body = (await request.json().catch(() => ({}))) as {
+        parentId?: number | null;
+      };
+      const sourceId = `node-${nodeId}`;
+      const findById = (nodes: ExplorerItem[], id: string): ExplorerItem | null => {
+        for (const node of nodes) {
+          if (node.id === id) {
+            return node;
+          }
+          if (node.children) {
+            const hit = findById(node.children, id);
+            if (hit) {
+              return hit;
+            }
+          }
+        }
+        return null;
+      };
+      const source = findById(forest, sourceId);
+      if (!source) {
+        return HttpResponse.json(
+          { error: { code: 'not_found', message: 'Node not found.' } },
+          { status: 404 },
+        );
+      }
+      const locationId =
+        body.parentId == null
+          ? (forest.find((row) => row.role === 'site')?.id ?? null)
+          : `node-${body.parentId}`;
+      if (!locationId) {
+        return HttpResponse.json(
+          { error: { code: 'invalid_parent', message: 'Parent folder is invalid.' } },
+          { status: 422 },
+        );
+      }
+      const result = pasteExplorerClipboard(forest, locationId, {
+        mode: 'copy',
+        items: [source],
+        sourceParentId: null,
+      });
+      if (!result) {
+        return HttpResponse.json(
+          { error: { code: 'invalid_parent', message: 'Parent folder is invalid.' } },
+          { status: 422 },
+        );
+      }
+      explorerForests.set(siteId, result.tree);
+      const pasted = result.pasted[0];
+      const pastedNum =
+        Number(String(pasted.id).replace(/^node-/, '')) || nextNodeId++;
+      return HttpResponse.json(
+        {
+          data: {
+            id: Number.isFinite(pastedNum) ? pastedNum : nextNodeId++,
+            siteId,
+            parentId: body.parentId ?? null,
+            tree: 'site',
+            kind: pasted.role === 'folder' ? 'folder' : 'document',
+            folderType: pasted.role === 'folder' ? 'normal' : null,
+            slug: 'copy',
+            title: pasted.label,
+            body: null,
+            redirectTarget: null,
+            mediaAssetId: null,
+            publication: pasted.publication ?? 'draft',
             publishAt: null,
             hidden: false,
             sortOrder: 0,

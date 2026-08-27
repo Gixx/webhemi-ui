@@ -176,10 +176,9 @@ export function SiteFileExplorer({
     selectedItems.length > 0 &&
     selectedItems.every((item) => canDeleteExplorerItem(forest, item));
   const canCutCopy = canCutOrCopyExplorerItems(forest, selectedMovable);
-  // API paste is cut/move only; local Storybook fixtures still support copy+paste.
   const canPaste =
     Boolean(clipboard) &&
-    (clipboard?.mode === 'cut' || (!live && clipboard?.mode === 'copy')) &&
+    (clipboard?.mode === 'cut' || clipboard?.mode === 'copy') &&
     canPasteIntoExplorerLocation(forest, locationId, clipboard);
   const canProperties = selectedItems.length === 1;
   const canSelectAll = items.length > 0;
@@ -355,16 +354,12 @@ export function SiteFileExplorer({
   };
 
   const handleCopy = () => {
-    if (live) {
-      setErrorMessage('Copy is not supported yet.');
-      return;
-    }
-    if (!canCutOrCopyExplorerItems(forest, selectedItems) || selectedItems.length === 0) {
+    if (!canCutOrCopyExplorerItems(forest, selectedMovable) || selectedMovable.length === 0) {
       return;
     }
     setClipboard({
       mode: 'copy',
-      items: cloneExplorerForest(selectedItems),
+      items: cloneExplorerForest(selectedMovable),
       sourceParentId: null,
     });
   };
@@ -387,7 +382,7 @@ export function SiteFileExplorer({
   };
 
   const handlePasteApi = async () => {
-    if (!api || siteId == null || !clipboard || clipboard.mode !== 'cut' || !location) {
+    if (!api || siteId == null || !clipboard || !location) {
       return;
     }
     const ctx = resolveCreateContext();
@@ -400,7 +395,10 @@ export function SiteFileExplorer({
       if (!ref || ref.type !== 'node') {
         continue;
       }
-      const result = await api.updateContentNode(siteId, ref.id, { parentId: ctx.parentId });
+      const result =
+        clipboard.mode === 'copy'
+          ? await api.copyContentNode(siteId, ref.id, { parentId: ctx.parentId })
+          : await api.updateContentNode(siteId, ref.id, { parentId: ctx.parentId });
       if (!result.ok) {
         setErrorMessage(result.error.message);
         setBusy(false);
@@ -408,7 +406,9 @@ export function SiteFileExplorer({
         return;
       }
     }
-    setClipboard(null);
+    if (clipboard.mode === 'cut') {
+      setClipboard(null);
+    }
     setSoftDeleteUndo(null);
     setUndoEntry(null);
     clearSelection();
@@ -716,11 +716,7 @@ export function SiteFileExplorer({
         }`;
 
   const canUndo = live ? softDeleteUndo != null : undoEntry != null;
-  const copyHandler = live
-    ? undefined
-    : canCutOrCopyExplorerItems(forest, selectedItems)
-      ? handleCopy
-      : undefined;
+  const copyHandler = canCutCopy ? handleCopy : undefined;
 
   return (
     <div className="site-file-explorer">
