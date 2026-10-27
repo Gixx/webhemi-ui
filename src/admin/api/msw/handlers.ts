@@ -2066,6 +2066,12 @@ export function createAdminApiHandlers(
       });
     }),
 
+    http.get('/admin/api/sites/:siteId/media/:id/usage', () => {
+      return HttpResponse.json({
+        data: { mediaRefs: [], embeds: [] },
+      });
+    }),
+
     http.delete('/admin/api/sites/:siteId/media/:id', ({ params }) => {
       return HttpResponse.json({
         data: {
@@ -2080,6 +2086,7 @@ export function createAdminApiHandlers(
           deletedAt: new Date().toISOString(),
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
+          cascadedMediaRefIds: [],
         },
       });
     }),

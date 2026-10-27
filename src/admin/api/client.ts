@@ -5,6 +5,7 @@ import type {
   AdminApiHost,
   AdminApiHostDeleteResult,
   AdminApiMediaAsset,
+  AdminApiMediaUsage,
   AdminApiMe,
   AdminApiPermission,
   AdminApiPurgeResult,
@@ -513,6 +514,8 @@ export function createAdminApiClient(options: AdminApiClientOptions = {}) {
         method: 'PATCH',
         body: JSON.stringify(body),
       }),
+    getMediaUsage: (siteId: number, mediaId: number) =>
+      request<AdminApiMediaUsage>(`/sites/${siteId}/media/${mediaId}/usage`),
     deleteMedia: (siteId: number, mediaId: number) =>
       request<AdminApiMediaAsset>(`/sites/${siteId}/media/${mediaId}`, {
         method: 'DELETE',

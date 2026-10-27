@@ -200,6 +200,14 @@ export type AdminApiMediaAsset = {
   createdAt: string;
   updatedAt: string;
   deduped?: boolean;
+  /** Soft-deleted media_ref node ids cascaded with this library delete. */
+  cascadedMediaRefIds?: number[];
+};
+
+/** GET /sites/{id}/media/{mediaId}/usage */
+export type AdminApiMediaUsage = {
+  mediaRefs: Array<{ id: number; title: string; slug: string }>;
+  embeds: Array<{ documentId: number; title: string }>;
 };
 
 export type AdminApiTrashPayload = {

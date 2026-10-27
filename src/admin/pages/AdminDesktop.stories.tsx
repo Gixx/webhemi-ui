@@ -872,6 +872,11 @@ function createMockAdminApi(
       status: 501,
       error: { code: 'not_implemented', message: 'Use MSW story for media upload.' },
     }),
+    getMediaUsage: async () => ({
+      ok: true,
+      status: 200,
+      data: { mediaRefs: [], embeds: [] },
+    }),
     deleteMedia: async () => ({
       ok: false,
       status: 501,

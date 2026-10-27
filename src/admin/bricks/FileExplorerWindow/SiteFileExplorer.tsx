@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { AdminApiClient, AdminApiResult } from '../../api';
-import type { AdminApiContentNode } from '../../api/types';
+import type { AdminApiContentNode, AdminApiMediaUsage } from '../../api/types';
 import { StatusBar, StatusBarField, TitleBarControl, TitleBarControls } from '../../chrome';
 import { DesktopModal } from '../DesktopModal';
 import { MessageDialog } from '../MessageDialog';
@@ -152,6 +152,7 @@ export function SiteFileExplorer({
   const [propertiesItem, setPropertiesItem] = useState<ExplorerItem | null>(null);
   const [propertiesSaving, setPropertiesSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [deleteConfirmMessage, setDeleteConfirmMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [prompt, setPrompt] = useState<PromptKind | null>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
@@ -600,18 +601,25 @@ export function SiteFileExplorer({
         if (!inTrash) {
           softRefs.push(ref);
         }
-      } else {
-        const result = inTrash
-          ? await api.purgeMedia(siteId, ref.id)
-          : await api.deleteMedia(siteId, ref.id);
+      } else if (inTrash) {
+        const result = await api.purgeMedia(siteId, ref.id);
         if (!result.ok) {
           setErrorMessage(result.error.message);
           setBusy(false);
           await reloadForest();
           return;
         }
-        if (!inTrash) {
-          softRefs.push(ref);
+      } else {
+        const result = await api.deleteMedia(siteId, ref.id);
+        if (!result.ok) {
+          setErrorMessage(result.error.message);
+          setBusy(false);
+          await reloadForest();
+          return;
+        }
+        softRefs.push(ref);
+        for (const nodeId of result.data.cascadedMediaRefIds ?? []) {
+          softRefs.push({ type: 'node', id: nodeId });
         }
       }
     }
@@ -628,9 +636,51 @@ export function SiteFileExplorer({
     setBusy(false);
   };
 
+  const prepareDeleteApi = async () => {
+    if (!api || siteId == null || selectedItems.length === 0) {
+      return;
+    }
+
+    const libraryMedia = selectedItems.filter((item) => {
+      const ref = parseExplorerEntityId(item.id);
+      return ref?.type === 'media' && !isUnderExplorerTrash(forest, item.id);
+    });
+
+    if (libraryMedia.length === 0) {
+      await handleDeleteApi();
+      return;
+    }
+
+    setBusy(true);
+    const usages: Array<{ label: string; usage: AdminApiMediaUsage }> = [];
+    for (const item of libraryMedia) {
+      const ref = parseExplorerEntityId(item.id);
+      if (!ref || ref.type !== 'media') {
+        continue;
+      }
+      const result = await api.getMediaUsage(siteId, ref.id);
+      if (!result.ok) {
+        setErrorMessage(result.error.message);
+        setBusy(false);
+        return;
+      }
+      if (result.data.mediaRefs.length > 0 || result.data.embeds.length > 0) {
+        usages.push({ label: item.label, usage: result.data });
+      }
+    }
+    setBusy(false);
+
+    if (usages.length === 0) {
+      await handleDeleteApi();
+      return;
+    }
+
+    setDeleteConfirmMessage(formatMediaDeleteConfirmMessage(usages));
+  };
+
   const handleDelete = () => {
     if (live) {
-      void handleDeleteApi();
+      void prepareDeleteApi();
       return;
     }
     handleDeleteLocal();
@@ -1011,6 +1061,22 @@ export function SiteFileExplorer({
           />
         </DesktopModal>
       ) : null}
+      {deleteConfirmMessage ? (
+        <DesktopModal>
+          <MessageDialog
+            type="question"
+            title="Delete media"
+            message={deleteConfirmMessage}
+            confirmLabel="Yes"
+            cancelLabel="No"
+            onClose={() => setDeleteConfirmMessage(null)}
+            onConfirm={() => {
+              setDeleteConfirmMessage(null);
+              void handleDeleteApi();
+            }}
+          />
+        </DesktopModal>
+      ) : null}
       <input
         ref={uploadInputRef}
         type="file"
@@ -1023,6 +1089,30 @@ export function SiteFileExplorer({
       />
     </div>
   );
+}
+
+function formatMediaDeleteConfirmMessage(
+  usages: Array<{ label: string; usage: AdminApiMediaUsage }>,
+): string {
+  const lines: string[] = [
+    'One or more media library items are still in use. Soft-delete them anyway?',
+    '',
+  ];
+  for (const { label, usage } of usages) {
+    const parts: string[] = [];
+    if (usage.mediaRefs.length > 0) {
+      parts.push(
+        `${usage.mediaRefs.length} site link${usage.mediaRefs.length === 1 ? '' : 's'} (will move to Recycle Bin)`,
+      );
+    }
+    if (usage.embeds.length > 0) {
+      parts.push(
+        `${usage.embeds.length} document embed${usage.embeds.length === 1 ? '' : 's'} (will become empty)`,
+      );
+    }
+    lines.push(`• ${label}: ${parts.join('; ')}`);
+  }
+  return lines.join('\n');
 }
 
 function mediaRefTitleAndSlug(label: string): { title: string; slug: string } {

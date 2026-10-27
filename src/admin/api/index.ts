@@ -4,6 +4,7 @@ export type {
   AdminApiExplorerItem,
   AdminApiHost,
   AdminApiMediaAsset,
+  AdminApiMediaUsage,
   AdminApiPermission,
   AdminApiPurgeResult,
   AdminApiResult,
