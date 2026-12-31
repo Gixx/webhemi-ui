@@ -14,7 +14,7 @@ export type ContextMenuProps = MenuPopupProps & {
 
 /**
  * Positioned context-menu shell around {@link MenuPopup}.
- * Product wiring (`onContextMenu`, dismiss) is a later slice.
+ * Product surfaces open this via {@link useAdminContextMenu}.
  */
 export function ContextMenu({
   open = true,

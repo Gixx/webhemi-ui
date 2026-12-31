@@ -1,5 +1,5 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test';
 import { buildDemoSiteExplorerTree } from '../bricks/FileExplorerWindow';
 import type { AdminApiClient, AdminApiHost, AdminApiPermission, AdminApiResult, AdminApiRole, AdminApiSite, AdminApiUser } from '../api';
 import {
@@ -1498,5 +1498,117 @@ export const MswOpenRolesWindow: Story = {
     await expect(within(table).getByText('ROLE_ADMIN')).toBeVisible();
     await expect(within(table).getByText('Admin')).toBeVisible();
     await expect(within(table).getByText('ROLE_AUTHOR')).toBeVisible();
+  },
+};
+
+function openContextMenu(target: Element) {
+  fireEvent.contextMenu(target, { clientX: 48, clientY: 48 });
+}
+
+export const DesktopContextMenu: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const dashboard = canvasElement.querySelector('.dashboard') as HTMLElement;
+    openContextMenu(dashboard);
+    const desktopMenu = await screen.findByRole('menu', { name: 'Desktop' });
+    await expect(within(desktopMenu).getByRole('menuitem', { name: 'Refresh' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect(screen.queryByRole('menu', { name: 'Desktop' })).toBeNull();
+
+    const icon = canvas.getByRole('link', { name: 'Example Site' }).closest('.icon') as HTMLElement;
+    openContextMenu(icon);
+    const siteMenu = await screen.findByRole('menu', { name: 'Example Site' });
+    await userEvent.click(within(siteMenu).getByRole('menuitem', { name: 'Open' }));
+    await expect(
+      canvas.getByText('Example Site', { selector: '.title-bar-text' }),
+    ).toBeVisible();
+  },
+};
+
+export const ExplorerContextMenu: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.dblClick(canvas.getByRole('link', { name: 'Example Site' }));
+    const content = canvasElement.querySelector('.explorer-content') as HTMLElement;
+    const contact = within(content).getByText('Contact');
+    openContextMenu(contact);
+    const itemMenu = await screen.findByRole('menu', { name: 'Item' });
+    await expect(within(itemMenu).getByRole('menuitem', { name: 'Open' })).toBeEnabled();
+    await expect(within(itemMenu).getByRole('menuitem', { name: 'Properties' })).toBeEnabled();
+    await userEvent.click(within(itemMenu).getByRole('menuitem', { name: 'Properties' }));
+    await expect(
+      canvasElement.querySelector('.explorer-properties-dialog'),
+    ).toBeTruthy();
+    await userEvent.click(
+      within(canvasElement.querySelector('.explorer-properties-dialog') as HTMLElement).getByRole(
+        'button',
+        { name: 'OK' },
+      ),
+    );
+
+    const pane = canvasElement.querySelector('.explorer-content-inner') as HTMLElement;
+    openContextMenu(pane);
+    const folderMenu = await screen.findByRole('menu', { name: 'Folder' });
+    await expect(within(folderMenu).getByRole('menuitem', { name: 'View' })).toBeVisible();
+    await expect(within(folderMenu).getByRole('menuitem', { name: 'Settings' })).toBeEnabled();
+    await userEvent.click(within(folderMenu).getByRole('menuitem', { name: 'Settings' }));
+    await expect(
+      canvas.getByText('Example Site — Settings', { selector: '.title-bar-text' }),
+    ).toBeVisible();
+  },
+};
+
+export const SitesHostsContextMenu: Story = {
+  args: {
+    sitesApi: createMockAdminApi(SAMPLE_API_SITES, SAMPLE_API_HOSTS),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openControlPanelFromStartMenu(canvas);
+    await userEvent.dblClick(canvas.getByRole('link', { name: 'Sites' }));
+    const sitesHost = canvasElement.querySelector('#sites') as HTMLElement;
+    const sitesTable = await within(sitesHost).findByRole('table', { name: 'Sites' });
+    openContextMenu(within(sitesTable).getByText('Example Site'));
+    const siteMenu = await screen.findByRole('menu', { name: 'Site' });
+    await expect(within(siteMenu).getByRole('menuitem', { name: 'Edit' })).toBeEnabled();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.dblClick(canvas.getByRole('link', { name: 'Hosts' }));
+    const hostsHost = canvasElement.querySelector('#hosts') as HTMLElement;
+    const hostsTable = await within(hostsHost).findByRole('table', { name: 'Hosts' });
+    openContextMenu(within(hostsTable).getByText('admin.example.test'));
+    const hostMenu = await screen.findByRole('menu', { name: 'Host' });
+    await expect(within(hostMenu).getByRole('menuitem', { name: 'Verify' })).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+  },
+};
+
+export const TaskbarContextMenu: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await openControlPanelFromStartMenu(canvas);
+    const task = canvas.getByRole('button', { name: 'Control Panel' });
+    openContextMenu(task);
+    const taskMenu = await screen.findByRole('menu', { name: 'Control Panel' });
+    await expect(within(taskMenu).getByRole('menuitem', { name: 'Minimize' })).toBeEnabled();
+    await userEvent.click(within(taskMenu).getByRole('menuitem', { name: 'Minimize' }));
+    const host = canvasElement.querySelector('#control-panel') as HTMLElement;
+    await expect(host).toHaveClass('is-minimized');
+
+    const toolbar = canvasElement.querySelector('#toolbar') as HTMLElement;
+    fireEvent.contextMenu(toolbar, {
+      clientX: 48,
+      clientY: window.innerHeight - 8,
+    });
+    const taskbarMenu = await screen.findByRole('menu', { name: 'Taskbar' });
+    await expect(
+      within(taskbarMenu).getByRole('menuitem', { name: 'Minimize All Windows' }),
+    ).toBeVisible();
+    await waitFor(() => {
+      const box = taskbarMenu.getBoundingClientRect();
+      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+    });
+    await userEvent.keyboard('{Escape}');
   },
 };

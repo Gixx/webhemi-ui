@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
   Button,
@@ -18,6 +19,8 @@ import {
   TitleBarControl,
   TitleBarControls,
   WindowBody,
+  menuGlyph,
+  useAdminContextMenu,
 } from '../../chrome';
 import { DesktopModal } from '../../bricks/DesktopModal';
 import { HeadingPanelWindow } from '../../bricks/HeadingPanelWindow';
@@ -495,15 +498,87 @@ export function UsersWindow({
     });
   };
 
-  const handleDelete = () => {
-    if (!canDeleteSelected || !selected) {
+  const requestDeleteUser = (user: UsersWindowUser) => {
+    const self = currentUserId != null && user.id === currentUserId;
+    if (!caps.deleteUser || !onDelete || self) {
       return;
     }
-    setConfirmDelete({ user: selected });
-    if (confirmSoundKeyRef.current !== String(selected.id)) {
-      confirmSoundKeyRef.current = String(selected.id);
+    setConfirmDelete({ user });
+    if (confirmSoundKeyRef.current !== String(user.id)) {
+      confirmSoundKeyRef.current = String(user.id);
       playAdminSound('chord', errorSoundUrl);
     }
+  };
+
+  const handleDelete = () => {
+    if (!selected) {
+      return;
+    }
+    requestDeleteUser(selected);
+  };
+
+  const { openContextMenu, contextMenu } = useAdminContextMenu();
+
+  const openUserRowMenu = (user: UsersWindowUser, event: ReactMouseEvent) => {
+    onClearStatusMessage?.();
+    setSelectedId(user.id);
+    const self = currentUserId != null && user.id === currentUserId;
+    const canOpen =
+      self ? caps.editUser : caps.editUser || caps.viewUser;
+    const canSetPassword =
+      Boolean(onSetPassword) && (self || caps.editUser);
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'settings',
+          label: 'Change Settings…',
+          accessKey: 'S',
+          disabled: busy || !canOpen,
+          onSelect: () => openChangeSettings(user),
+        },
+        {
+          kind: 'item',
+          id: 'password',
+          label: 'Set Password…',
+          accessKey: 'P',
+          disabled: busy || !canSetPassword,
+          onSelect: () => openSetPassword(user),
+        },
+        { kind: 'separator', id: 'user-sep' },
+        {
+          kind: 'item',
+          id: 'delete',
+          label: 'Delete',
+          accessKey: 'D',
+          icon: menuGlyph('delete'),
+          disabled: busy || !caps.deleteUser || !onDelete || self,
+          onSelect: () => requestDeleteUser(user),
+        },
+      ],
+      'User',
+    );
+  };
+
+  const openUsersEmptyMenu = (event: ReactMouseEvent) => {
+    if ((event.target as HTMLElement).closest('tr')) {
+      return;
+    }
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'new',
+          label: 'New User…',
+          accessKey: 'N',
+          disabled: busy || !canCreate,
+          onSelect: openNew,
+        },
+      ],
+      'Users',
+    );
   };
 
   const confirmDeleteUser = () => {
@@ -577,6 +652,7 @@ export function UsersWindow({
                   height: listHeight,
                   boxSizing: 'border-box',
                 }}
+                onContextMenu={openUsersEmptyMenu}
               >
                 {loading && users.length === 0 ? (
                   <p style={{ margin: 8 }}>Loading users…</p>
@@ -603,6 +679,7 @@ export function UsersWindow({
                             highlighted={selectedId === user.id}
                             onClick={() => selectUser(user.id)}
                             onDoubleClick={() => openChangeSettings(user)}
+                            onContextMenu={(event) => openUserRowMenu(user, event)}
                           >
                             <td title={name}>{name}</td>
                             <td title={roleNames}>{roleNames || '—'}</td>
@@ -756,6 +833,7 @@ export function UsersWindow({
             />
           </DesktopModal>
         ) : null}
+        {contextMenu}
       </>
     </HeadingPanelWindow>
   );

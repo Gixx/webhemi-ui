@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   type DragEvent as ReactDragEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { cn } from '../../lib/cn';
@@ -23,6 +24,7 @@ export type DesktopIconProps = Omit<SystemIconProps, 'draggable' | 'style'> & {
    * Parent should snap to grid / nearest free cell.
    */
   onIconDragEnd?: (left: number, top: number) => void;
+  onContextMenu?: (event: ReactMouseEvent<HTMLDivElement>) => void;
 };
 
 type DragSession = {
@@ -45,6 +47,7 @@ export function DesktopIcon({
   onPositionChange,
   onIconDragEnd,
   onOpen,
+  onContextMenu,
   className,
   linkProps,
   onPointerDown,
@@ -204,6 +207,7 @@ export function DesktopIcon({
       onOpen={handleOpen}
       onPointerDown={handlePointerDown}
       onDragStart={handleDragStart}
+      onContextMenu={onContextMenu}
       style={{ left, top }}
     />
   );

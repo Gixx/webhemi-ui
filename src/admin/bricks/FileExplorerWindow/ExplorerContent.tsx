@@ -41,6 +41,10 @@ export type ExplorerContentProps = {
    * `targetFolderId` is set when dropped onto a folder location item.
    */
   onOsFilesDrop?: (files: File[], targetFolderId?: string | null) => void;
+  /** Right-click a listed item (select + item context menu). */
+  onItemContextMenu?: (item: ExplorerItem, event: ReactMouseEvent) => void;
+  /** Right-click empty content-pane area (folder / location menu). */
+  onPaneContextMenu?: (event: ReactMouseEvent) => void;
 };
 
 function Glyph({ kind }: { kind: ExplorerItem['kind'] }) {
@@ -85,6 +89,8 @@ export function ExplorerContent({
   onOpen,
   onItemsDrop,
   onOsFilesDrop,
+  onItemContextMenu,
+  onPaneContextMenu,
 }: ExplorerContentProps) {
   const selected = new Set(selectedIds);
   const cut = new Set(cutItemIds);
@@ -225,13 +231,28 @@ export function ExplorerContent({
     onOsFilesDrop && 'is-os-file-dropzone',
   );
 
-  const paneHandlers = onOsFilesDrop
-    ? {
-        onDragOver: onDragOverPane,
-        onDragLeave: onDragLeavePane,
-        onDrop: onDropPane,
-      }
-    : {};
+  const paneHandlers = {
+    ...(onOsFilesDrop
+      ? {
+          onDragOver: onDragOverPane,
+          onDragLeave: onDragLeavePane,
+          onDrop: onDropPane,
+        }
+      : {}),
+    onContextMenu: onPaneContextMenu
+      ? (event: ReactMouseEvent) => {
+          if (event.target !== event.currentTarget) {
+            const itemHost = (event.target as HTMLElement).closest(
+              '.icon, .explorer-list-item, tr',
+            );
+            if (itemHost) {
+              return;
+            }
+          }
+          onPaneContextMenu(event);
+        }
+      : undefined,
+  };
 
   if (view === 'large-icons') {
     return (
@@ -246,6 +267,11 @@ export function ExplorerContent({
             className={itemClass(item)}
             onActivate={(event) => selectFromMouse(item, event)}
             onOpen={() => openItem(item)}
+            onContextMenu={
+              onItemContextMenu
+                ? (event) => onItemContextMenu(item, event)
+                : undefined
+            }
             onDragStart={(event) => onDragStartItem(item, event)}
             onDragOver={(event) => onDragOverItem(item, event)}
             onDragLeave={() => onDragLeaveItem(item)}
@@ -273,6 +299,11 @@ export function ExplorerContent({
               event.preventDefault();
               openItem(item);
             }}
+            onContextMenu={
+              onItemContextMenu
+                ? (event) => onItemContextMenu(item, event)
+                : undefined
+            }
             onDragStart={(event) => onDragStartItem(item, event)}
             onDragOver={(event) => onDragOverItem(item, event)}
             onDragLeave={() => onDragLeaveItem(item)}
@@ -306,6 +337,11 @@ export function ExplorerContent({
               className={itemClass(item)}
               onClick={(event) => selectFromMouse(item, event)}
               onDoubleClick={() => openItem(item)}
+              onContextMenu={
+                onItemContextMenu
+                  ? (event) => onItemContextMenu(item, event)
+                  : undefined
+              }
               onDragStart={(event) => onDragStartItem(item, event)}
               onDragOver={(event) => onDragOverItem(item, event)}
               onDragLeave={() => onDragLeaveItem(item)}

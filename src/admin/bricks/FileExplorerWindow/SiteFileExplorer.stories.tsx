@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fireEvent, userEvent, within } from 'storybook/test';
+import { expect, fireEvent, fn, screen, userEvent, within } from 'storybook/test';
 import { buildDemoSiteExplorerTree } from './FileExplorerWindow.data';
 import { beginExplorerDrag } from './explorerDnd';
 import { SiteFileExplorer } from './SiteFileExplorer';
@@ -228,5 +228,40 @@ export const DragDropMove: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Undo' }));
     await userEvent.click(canvas.getByRole('link', { name: /Example Site/ }));
     await expect(content().getByText('Contact')).toBeVisible();
+  },
+};
+
+export const ContextMenuDelete: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const content = within(
+      canvasElement.querySelector('.explorer-content') as HTMLElement,
+    );
+    fireEvent.contextMenu(content.getByText('Contact'), {
+      clientX: 40,
+      clientY: 40,
+    });
+    const menu = await screen.findByRole('menu', { name: 'Item' });
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete' }));
+    await expect(content.queryByText('Contact')).not.toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  },
+};
+
+export const ContextMenuSettings: Story = {
+  args: {
+    onOpenSiteSettings: fn(),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole('link', { name: 'Settings' })).toBeNull();
+    const pane = canvasElement.querySelector('.explorer-content-inner') as HTMLElement;
+    fireEvent.contextMenu(pane, { clientX: 48, clientY: 48 });
+    const menu = await screen.findByRole('menu', { name: 'Folder' });
+    const settingsItem = within(menu).getByRole('menuitem', { name: 'Settings' });
+    await expect(settingsItem).toBeEnabled();
+    await expect(settingsItem.querySelector('.menu-popup-glyph.settings')).toBeTruthy();
+    await userEvent.click(settingsItem);
+    await expect(args.onOpenSiteSettings).toHaveBeenCalled();
   },
 };

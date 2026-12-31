@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
   Button,
@@ -15,6 +16,8 @@ import {
   TableRow,
   TitleBarControl,
   TitleBarControls,
+  menuGlyph,
+  useAdminContextMenu,
 } from '../../chrome';
 import { DesktopModal } from '../../bricks/DesktopModal';
 import { HeadingPanelWindow } from '../../bricks/HeadingPanelWindow';
@@ -275,15 +278,73 @@ export function RolesWindow({
     });
   };
 
-  const handleDelete = () => {
-    if (!canEdit || !onDelete || !selected || selected.protected) {
+  const requestDeleteRole = (role: RolesWindowRole) => {
+    if (!canEdit || !onDelete || role.protected) {
       return;
     }
-    setConfirmDelete({ role: selected });
-    if (confirmSoundKeyRef.current !== String(selected.id)) {
-      confirmSoundKeyRef.current = String(selected.id);
+    setConfirmDelete({ role });
+    if (confirmSoundKeyRef.current !== String(role.id)) {
+      confirmSoundKeyRef.current = String(role.id);
       playAdminSound('chord', errorSoundUrl);
     }
+  };
+
+  const handleDelete = () => {
+    if (!selected) {
+      return;
+    }
+    requestDeleteRole(selected);
+  };
+
+  const { openContextMenu, contextMenu } = useAdminContextMenu();
+
+  const openRoleRowMenu = (role: RolesWindowRole, event: ReactMouseEvent) => {
+    onClearStatusMessage?.();
+    setSelectedId(role.id);
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'edit',
+          label: 'Edit',
+          accessKey: 'E',
+          disabled: !canEdit || busy || !canSave || role.protected,
+          onSelect: () => openEdit(role),
+        },
+        { kind: 'separator', id: 'role-sep' },
+        {
+          kind: 'item',
+          id: 'delete',
+          label: 'Delete',
+          accessKey: 'D',
+          icon: menuGlyph('delete'),
+          disabled: !canEdit || busy || !onDelete || role.protected,
+          onSelect: () => requestDeleteRole(role),
+        },
+      ],
+      'Role',
+    );
+  };
+
+  const openRolesEmptyMenu = (event: ReactMouseEvent) => {
+    if ((event.target as HTMLElement).closest('tr')) {
+      return;
+    }
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'new',
+          label: 'New',
+          accessKey: 'N',
+          disabled: !canEdit || busy || !canSave,
+          onSelect: openNew,
+        },
+      ],
+      'Roles',
+    );
   };
 
   const confirmDeleteRole = () => {
@@ -393,6 +454,7 @@ export function RolesWindow({
           scrollable
           tone="white"
           style={tableMinHeight != null ? { minHeight: tableMinHeight } : undefined}
+          onContextMenu={openRolesEmptyMenu}
         >
           {loading && roles.length === 0 ? (
             <p style={{ margin: 8 }}>Loading roles…</p>
@@ -416,6 +478,7 @@ export function RolesWindow({
                     highlighted={selectedId === role.id}
                     onClick={() => selectRole(role.id)}
                     onDoubleClick={() => openEdit(role)}
+                    onContextMenu={(event) => openRoleRowMenu(role, event)}
                   >
                     <td>{role.name}</td>
                     <td>{role.label}</td>
@@ -479,6 +542,7 @@ export function RolesWindow({
             />
           </DesktopModal>
         ) : null}
+        {contextMenu}
       </>
     </HeadingPanelWindow>
   );

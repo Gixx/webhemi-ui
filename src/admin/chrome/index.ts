@@ -64,4 +64,9 @@ export {
   type AdminMenuCheckableItem,
   type MenuGutterMode,
 } from './MenuPopup';
-export { ContextMenu, type ContextMenuProps } from './ContextMenu';
+export {
+  ContextMenu,
+  menuGlyph,
+  useAdminContextMenu,
+  type ContextMenuProps,
+} from './ContextMenu';

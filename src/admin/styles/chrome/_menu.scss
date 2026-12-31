@@ -8,6 +8,18 @@
   background: var(--surface, #c0c0c0);
   @include bevel-raised;
   box-sizing: border-box;
+  position: relative;
+}
+
+.menu-popup-row {
+  position: relative;
+}
+
+.menu-popup-cascade {
+  position: absolute;
+  left: calc(100% - 2px);
+  top: -2px;
+  z-index: 1;
 }
 
 .menu-popup-separator {
@@ -128,4 +140,7 @@
 }
 .menu-popup-glyph.undo {
   background-image: url("/assets/admin/icons/toolbar/explorer_undo.svg");
+}
+.menu-popup-glyph.settings {
+  background-image: url("/assets/admin/icons/system/settings.svg");
 }

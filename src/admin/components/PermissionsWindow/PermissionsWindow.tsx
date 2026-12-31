@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import {
   Button,
@@ -16,6 +17,8 @@ import {
   TableRow,
   TitleBarControl,
   TitleBarControls,
+  menuGlyph,
+  useAdminContextMenu,
 } from '../../chrome';
 import { DesktopModal } from '../../bricks/DesktopModal';
 import { HeadingPanelWindow } from '../../bricks/HeadingPanelWindow';
@@ -291,16 +294,77 @@ export function PermissionsWindow({
     onSave(payload);
   };
 
-  const handleDelete = () => {
-    if (!canEdit || !selected || !onDelete || busy) {
+  const requestDeletePermission = (permission: PermissionsWindowPermission) => {
+    if (!canEdit || !onDelete || busy) {
       return;
     }
-    const key = `delete\0${selected.id}`;
-    setConfirmDelete({ permission: selected });
+    const key = `delete\0${permission.id}`;
+    setConfirmDelete({ permission });
     if (confirmSoundKeyRef.current !== key) {
       confirmSoundKeyRef.current = key;
       playAdminSound('chord', errorSoundUrl);
     }
+  };
+
+  const handleDelete = () => {
+    if (!selected) {
+      return;
+    }
+    requestDeletePermission(selected);
+  };
+
+  const { openContextMenu, contextMenu } = useAdminContextMenu();
+
+  const openPermissionRowMenu = (
+    permission: PermissionsWindowPermission,
+    event: ReactMouseEvent,
+  ) => {
+    onClearStatusMessage?.();
+    setSelectedId(permission.id);
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'edit',
+          label: 'Edit',
+          accessKey: 'E',
+          disabled: !canEdit || busy || !canSave,
+          onSelect: () => openEdit(permission),
+        },
+        { kind: 'separator', id: 'perm-sep' },
+        {
+          kind: 'item',
+          id: 'delete',
+          label: 'Delete',
+          accessKey: 'D',
+          icon: menuGlyph('delete'),
+          disabled: !canEdit || busy || !onDelete,
+          onSelect: () => requestDeletePermission(permission),
+        },
+      ],
+      'Permission',
+    );
+  };
+
+  const openPermissionsEmptyMenu = (event: ReactMouseEvent) => {
+    if ((event.target as HTMLElement).closest('tr')) {
+      return;
+    }
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'new',
+          label: 'New',
+          accessKey: 'N',
+          disabled: !canEdit || busy || !canSave,
+          onSelect: openNew,
+        },
+      ],
+      'Permissions',
+    );
   };
 
   const confirmDeletePermission = () => {
@@ -406,6 +470,7 @@ export function PermissionsWindow({
           scrollable
           tone="white"
           style={tableMinHeight != null ? { minHeight: tableMinHeight } : undefined}
+          onContextMenu={openPermissionsEmptyMenu}
         >
           {loading && permissions.length === 0 ? (
             <p style={{ margin: 8 }}>Loading permissions…</p>
@@ -427,6 +492,9 @@ export function PermissionsWindow({
                     highlighted={selectedId === permission.id}
                     onClick={() => selectPermission(permission.id)}
                     onDoubleClick={() => openEdit(permission)}
+                    onContextMenu={(event) =>
+                      openPermissionRowMenu(permission, event)
+                    }
                   >
                     <td>{permission.name}</td>
                     <td>{permission.label}</td>
@@ -485,6 +553,7 @@ export function PermissionsWindow({
             />
           </DesktopModal>
         ) : null}
+        {contextMenu}
       </>
     </HeadingPanelWindow>
   );

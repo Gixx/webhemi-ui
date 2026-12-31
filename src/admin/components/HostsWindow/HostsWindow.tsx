@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import {
   Button,
   FieldRow,
@@ -9,6 +17,8 @@ import {
   TableRow,
   TitleBarControl,
   TitleBarControls,
+  menuGlyph,
+  useAdminContextMenu,
 } from '../../chrome';
 import { DesktopModal } from '../../bricks/DesktopModal';
 import { HeadingPanelWindow } from '../../bricks/HeadingPanelWindow';
@@ -384,11 +394,18 @@ export function HostsWindow({
     onSave?.(payload);
   };
 
-  const handleDelete = () => {
-    if (!canEdit || !selected || !onDelete || busy || selected.protected) {
+  const requestDeleteHost = (host: HostsWindowHost) => {
+    if (!canEdit || !onDelete || busy || host.protected) {
       return;
     }
-    openDeleteConfirm(selected);
+    openDeleteConfirm(host);
+  };
+
+  const handleDelete = () => {
+    if (!selected) {
+      return;
+    }
+    requestDeleteHost(selected);
   };
 
   const confirmDeleteHost = () => {
@@ -400,12 +417,79 @@ export function HostsWindow({
     onDelete(target);
   };
 
-  const handleVerify = () => {
-    if (!canVerifySelected || !selected || !onVerify) {
+  const verifyHost = (host: HostsWindowHost) => {
+    if (!onVerify || host.verification !== 'pending' || busy) {
       return;
     }
     onClearStatusMessage?.();
-    onVerify(selected);
+    onVerify(host);
+  };
+
+  const handleVerify = () => {
+    if (!selected) {
+      return;
+    }
+    verifyHost(selected);
+  };
+
+  const { openContextMenu, contextMenu } = useAdminContextMenu();
+
+  const openHostRowMenu = (host: HostsWindowHost, event: ReactMouseEvent) => {
+    onClearStatusMessage?.();
+    onClearFormError?.();
+    setSelectedId(host.id);
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'edit',
+          label: 'Edit',
+          accessKey: 'E',
+          disabled: !canEdit || busy || !canSave,
+          onSelect: () => openEdit(host),
+        },
+        {
+          kind: 'item',
+          id: 'verify',
+          label: 'Verify',
+          accessKey: 'V',
+          disabled: !onVerify || host.verification !== 'pending' || busy,
+          onSelect: () => verifyHost(host),
+        },
+        { kind: 'separator', id: 'host-sep' },
+        {
+          kind: 'item',
+          id: 'delete',
+          label: 'Delete',
+          accessKey: 'D',
+          icon: menuGlyph('delete'),
+          disabled: !canEdit || busy || !onDelete || Boolean(host.protected),
+          onSelect: () => requestDeleteHost(host),
+        },
+      ],
+      'Host',
+    );
+  };
+
+  const openHostsEmptyMenu = (event: ReactMouseEvent) => {
+    if ((event.target as HTMLElement).closest('tr')) {
+      return;
+    }
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'new',
+          label: 'New',
+          accessKey: 'N',
+          disabled: !canEdit || busy || !canSave,
+          onSelect: openNew,
+        },
+      ],
+      'Hosts',
+    );
   };
 
   const handleCancel = () => {
@@ -522,6 +606,7 @@ export function HostsWindow({
           scrollable
           tone="white"
           style={tableMinHeight != null ? { minHeight: tableMinHeight } : undefined}
+          onContextMenu={openHostsEmptyMenu}
         >
           {loading && hosts.length === 0 ? (
             <p style={{ margin: 8 }}>Loading hosts…</p>
@@ -545,6 +630,7 @@ export function HostsWindow({
                     highlighted={selectedId === row.id}
                     onClick={() => selectHost(row.id)}
                     onDoubleClick={() => openEdit(row)}
+                    onContextMenu={(event) => openHostRowMenu(row, event)}
                   >
                     <td>{row.host}</td>
                     <td>{row.siteName?.trim() ? row.siteName : '—'}</td>
@@ -628,6 +714,7 @@ export function HostsWindow({
             />
           </DesktopModal>
         ) : null}
+        {contextMenu}
       </>
     </HeadingPanelWindow>
   );

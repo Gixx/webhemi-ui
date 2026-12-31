@@ -19,7 +19,7 @@ export type ExplorerNodeRole =
 /**
  * Explorer list/tree item. Metadata stays on this model (not on SystemIcon).
  *
- * Tree roots for a site window: site (nav tree) | media library | trash | settings.
+ * Tree roots for a site window: site (nav tree) | media library | trash.
  */
 export type ExplorerItem = {
   id: string;
@@ -37,7 +37,7 @@ export type ExplorerItem = {
    * even if `children` holds a flat listing for the content pane.
    */
   expandable?: boolean;
-  /** Inactive tree row (e.g. Settings until its window exists). */
+  /** Inactive tree row. */
   disabled?: boolean;
   children?: ExplorerItem[];
 };
@@ -94,7 +94,7 @@ export function isExplorerTreeExpandable(item: ExplorerItem): boolean {
 
 /**
  * Children shown under a tree branch: folders only.
- * Root rows (site, media library, trash, settings) are rendered by the caller;
+ * Root rows (site, media library, trash) are rendered by the caller;
  * documents and media assets appear only in the content pane.
  */
 export function explorerTreeChildren(item: ExplorerItem): ExplorerItem[] {

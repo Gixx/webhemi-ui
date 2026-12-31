@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import type { ShellWindowState } from './types';
 import { TaskbarClock } from './TaskbarClock';
@@ -16,6 +16,8 @@ export type TaskbarProps = {
   siteTaskGlyphById?: Record<number, string>;
   /** Per-site custom favicon URL for task buttons. */
   siteTaskIconUrlById?: Record<number, string | undefined>;
+  onTaskContextMenu?: (windowId: string, event: ReactMouseEvent) => void;
+  onTaskbarContextMenu?: (event: ReactMouseEvent) => void;
   className?: string;
 };
 
@@ -58,10 +60,29 @@ export function Taskbar({
   startMenu,
   siteTaskGlyphById,
   siteTaskIconUrlById,
+  onTaskContextMenu,
+  onTaskbarContextMenu,
   className,
 }: TaskbarProps) {
   return (
-    <div id="toolbar" className={cn('window', className)}>
+    <div
+      id="toolbar"
+      className={cn('window', className)}
+      onContextMenu={
+        onTaskbarContextMenu
+          ? (event) => {
+              const target = event.target as HTMLElement;
+              if (target.closest('button.menu, button.task, .clock, #start-menu')) {
+                if (target.closest('button.menu')) {
+                  event.preventDefault();
+                }
+                return;
+              }
+              onTaskbarContextMenu(event);
+            }
+          : undefined
+      }
+    >
       {startMenu}
       <div className="window-body">
         <button
@@ -94,6 +115,11 @@ export function Taskbar({
                 aria-pressed={pressed}
                 title={win.title}
                 onClick={() => onTaskClick(win.id)}
+                onContextMenu={
+                  onTaskContextMenu
+                    ? (event) => onTaskContextMenu(win.id, event)
+                    : undefined
+                }
               >
                 <span className="task-title">{win.title}</span>
               </button>

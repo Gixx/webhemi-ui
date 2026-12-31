@@ -32,7 +32,9 @@ export function slugifyExplorerTitle(title: string): string {
 
 /** Map PHP explorer DTO → UI forest (kinds/roles already aligned). */
 export function mapApiExplorerForest(items: AdminApiExplorerItem[]): ExplorerItem[] {
-  return items.map(mapApiExplorerItem);
+  return items
+    .filter((item) => item.role !== 'settings')
+    .map(mapApiExplorerItem);
 }
 
 function mapApiExplorerItem(item: AdminApiExplorerItem): ExplorerItem {

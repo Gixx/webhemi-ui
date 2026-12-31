@@ -207,7 +207,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Site-management explorer: File/Edit/View/Help menubar, toolbar, nav tree, media library, recycle bin, settings. Tree navigates location; content click selects (Ctrl/Cmd toggle, Shift range). Keep `locationId` separate from `selectedIds`.',
+          'Site-management explorer: File/Edit/View/Help menubar, toolbar, nav tree, media library, recycle bin. Tree navigates location; content click selects (Ctrl/Cmd toggle, Shift range). Keep `locationId` separate from `selectedIds`.',
       },
       source: {
         language: 'tsx',

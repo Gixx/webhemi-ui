@@ -7,7 +7,6 @@ import type { ExplorerItem } from './types';
  * 1. Site (nav tree — folders + documents)
  * 2. Media library (embedded upload assets)
  * 3. Recycle bin (flat deleted nav items; not expandable in the tree)
- * 4. Settings (inactive — opens a separate window later)
  */
 export const EXPLORER_FIXTURE_SITE = {
   id: 'site-acme',
@@ -164,15 +163,7 @@ export const EXPLORER_FIXTURE_TREE: ExplorerItem[] = [
       },
     ],
   },
-    {
-      id: 'settings',
-      label: 'Settings',
-      kind: 'settings',
-      role: 'settings',
-      typeLabel: 'Settings',
-      expandable: false,
-    },
-  ];
+];
 
 /** @deprecated Prefer selecting from `EXPLORER_FIXTURE_TREE`; kept for shallow imports. */
 export const EXPLORER_FIXTURE_ITEMS: ExplorerItem[] =
@@ -187,7 +178,7 @@ export type SiteExplorerIdentity = {
 
 /**
  * Empty product forest for a site window until PHP supplies real nav/media data.
- * Roots match the FileExplorer data model (site, media library, trash, settings).
+ * Roots match the FileExplorer data model (site, media library, trash).
  */
 export function buildEmptySiteExplorerTree(site: SiteExplorerIdentity): ExplorerItem[] {
   const prefix = `site-${site.id}`;
@@ -217,14 +208,6 @@ export function buildEmptySiteExplorerTree(site: SiteExplorerIdentity): Explorer
       expandable: false,
       children: [],
     },
-    {
-      id: `${prefix}-settings`,
-      label: 'Settings',
-      kind: 'settings',
-      role: 'settings',
-      typeLabel: 'Settings',
-      expandable: false,
-    },
   ];
 }
 
@@ -241,7 +224,7 @@ export function buildDemoSiteExplorerTree(site: SiteExplorerIdentity): ExplorerI
       children: node.children ? remap(node.children, `${path}/${node.id}`) : undefined,
     }));
 
-  const [siteRoot, media, trash, settings] = EXPLORER_FIXTURE_TREE;
+  const [siteRoot, media, trash] = EXPLORER_FIXTURE_TREE;
   return [
     {
       ...siteRoot,
@@ -259,10 +242,6 @@ export function buildDemoSiteExplorerTree(site: SiteExplorerIdentity): ExplorerI
       ...trash,
       id: `${prefix}-trash`,
       children: trash.children ? remap(trash.children, `${prefix}-trash`) : [],
-    },
-    {
-      ...settings,
-      id: `${prefix}-settings`,
     },
   ];
 }

@@ -1,9 +1,10 @@
-import { useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from 'react';
 import {
   StatusBar,
   StatusBarField,
   TitleBarControl,
   TitleBarControls,
+  useAdminContextMenu,
 } from '../../chrome';
 import { IconPanelWindow } from '../../bricks/IconPanelWindow';
 import { IconPanelSelectionInfo } from '../../bricks/IconPanelWindow/IconPanelSelectionInfo';
@@ -79,74 +80,95 @@ export function ControlPanel({
   paneHeight = 300,
 }: ControlPanelProps) {
   const [selected, setSelected] = useState<(typeof ICONS)[number] | null>(null);
+  const { openContextMenu, contextMenu } = useAdminContextMenu();
 
   return (
-    <IconPanelWindow
-      className={className}
-      style={style}
-      width={width}
-      inactive={inactive}
-      resizable={resizable}
-      paneHeight={paneHeight}
-      title="Control Panel"
-      titleIcon="control-panel"
-      titleBarControls={
-        <TitleBarControls>
-          <TitleBarControl action="Minimize" onClick={onMinimize} />
-          {resizable ? (
-            <TitleBarControl
-              action={maximized ? 'Restore' : 'Maximize'}
-              onClick={onMaximize}
+    <>
+      <IconPanelWindow
+        className={className}
+        style={style}
+        width={width}
+        inactive={inactive}
+        resizable={resizable}
+        paneHeight={paneHeight}
+        title="Control Panel"
+        titleIcon="control-panel"
+        titleBarControls={
+          <TitleBarControls>
+            <TitleBarControl action="Minimize" onClick={onMinimize} />
+            {resizable ? (
+              <TitleBarControl
+                action={maximized ? 'Restore' : 'Maximize'}
+                onClick={onMaximize}
+              />
+            ) : null}
+            <TitleBarControl action="Close" onClick={onClose} />
+          </TitleBarControls>
+        }
+        onMouseDown={onActivate}
+        infoUnselected={!selected}
+        info={
+          selected ? (
+            <IconPanelSelectionInfo
+              kind={selected.kind}
+              label={selected.label}
+              description={selected.description}
             />
-          ) : null}
-          <TitleBarControl action="Close" onClick={onClose} />
-        </TitleBarControls>
-      }
-      onMouseDown={onActivate}
-      infoUnselected={!selected}
-      info={
-        selected ? (
-          <IconPanelSelectionInfo
-            kind={selected.kind}
-            label={selected.label}
-            description={selected.description}
-          />
-        ) : null
-      }
-      statusBar={
-        <StatusBar>
-          <StatusBarField>{ICONS.length} items</StatusBarField>
-          <StatusBarField className="description">{selected?.description ?? ''}</StatusBarField>
-          <StatusBarField />
-        </StatusBar>
-      }
-    >
-      {ICONS.map((icon) => {
-        const onOpen =
-          icon.kind === 'sites'
-            ? onOpenSites
-            : icon.kind === 'hosts'
-              ? onOpenHosts
-              : icon.kind === 'settings'
-                ? onOpenSettings
-                : icon.kind === 'permissions'
-                  ? onOpenPermissions
-                  : icon.kind === 'roles'
-                    ? onOpenRoles
-                    : icon.kind === 'users'
-                      ? onOpenUsers
-                      : undefined;
-        return (
-          <SystemIcon
-            key={icon.kind}
-            kind={icon.kind}
-            label={icon.label}
-            labelTone="dark"
-            onActivate={() => setSelected(icon)}
-            onOpen={onOpen}
-          />
-        );
-      })}
-    </IconPanelWindow>
+          ) : null
+        }
+        statusBar={
+          <StatusBar>
+            <StatusBarField>{ICONS.length} items</StatusBarField>
+            <StatusBarField className="description">{selected?.description ?? ''}</StatusBarField>
+            <StatusBarField />
+          </StatusBar>
+        }
+      >
+        {ICONS.map((icon) => {
+          const onOpen =
+            icon.kind === 'sites'
+              ? onOpenSites
+              : icon.kind === 'hosts'
+                ? onOpenHosts
+                : icon.kind === 'settings'
+                  ? onOpenSettings
+                  : icon.kind === 'permissions'
+                    ? onOpenPermissions
+                    : icon.kind === 'roles'
+                      ? onOpenRoles
+                      : icon.kind === 'users'
+                        ? onOpenUsers
+                        : undefined;
+          return (
+            <SystemIcon
+              key={icon.kind}
+              kind={icon.kind}
+              label={icon.label}
+              labelTone="dark"
+              onActivate={() => setSelected(icon)}
+              onOpen={onOpen}
+              onContextMenu={(event: ReactMouseEvent) => {
+                setSelected(icon);
+                openContextMenu(
+                  event,
+                  [
+                    {
+                      kind: 'item',
+                      id: 'open',
+                      label: 'Open',
+                      accessKey: 'O',
+                      disabled: !onOpen,
+                      onSelect: onOpen,
+                    },
+                  ],
+                  icon.label,
+                );
+              }}
+            />
+          );
+        })}
+      </IconPanelWindow>
+      {contextMenu}
+    </>
   );
 }

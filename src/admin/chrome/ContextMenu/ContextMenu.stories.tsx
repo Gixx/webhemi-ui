@@ -158,7 +158,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Win98-style context menu. Command items may show optional 16×16 icons (reserved icon column). Checkable-only menus use a checkmark column and **no** icon column. Product `onContextMenu` wiring is a later slice.',
+          'Win98-style context menu. Command items may show optional 16×16 icons (reserved icon column). Checkable-only menus use a checkmark column and **no** icon column. Product surfaces open this chrome via `useAdminContextMenu` (`onContextMenu`, dismiss on outside click / Escape / scroll).',
       },
     },
   },
@@ -248,6 +248,11 @@ export const FixtureDesktop: Story = {
       <ContextMenu {...args} />
     </Host>
   ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('menuitem', { name: 'Arrange Icons' }));
+    await expect(canvas.getByRole('menuitem', { name: 'by Name' })).toBeVisible();
+  },
 };
 
 export const FixtureSitesRow: Story = {

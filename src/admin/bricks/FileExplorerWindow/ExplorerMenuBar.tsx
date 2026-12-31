@@ -4,9 +4,9 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type ReactNode,
 } from 'react';
 import { MenuPopup, type AdminMenuItem } from '../../chrome/MenuPopup';
+import { menuGlyph } from '../../chrome/ContextMenu';
 import { underlineAccessKey } from '../../chrome/_lib/underlineAccessKey';
 import { cn } from '../../../lib/cn';
 import type { ExplorerView } from './types';
@@ -42,10 +42,6 @@ type MenuId = 'file' | 'edit' | 'view' | 'help';
 
 function MenuLabel({ text, accessKey }: { text: string; accessKey: string }) {
   return <>{underlineAccessKey(text, accessKey)}</>;
-}
-
-function menuGlyph(kind: string): ReactNode {
-  return <span className={`menu-popup-glyph ${kind}`} />;
 }
 
 function buildMenus(props: ExplorerMenuBarProps): Record<MenuId, AdminMenuItem[]> {

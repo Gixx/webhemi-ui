@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
 import {
@@ -60,6 +61,7 @@ import {
   type AdminApiUserCapabilities,
 } from '../api';
 import { cn } from '../../lib/cn';
+import { useAdminContextMenu } from '../chrome/ContextMenu';
 import { assignSafeAppPath, assignSafeNavigationUrl } from '../lib/safeAppPath';
 import { parseAdminDeepLink, type AdminDeepLink } from '../lib/deepLink';
 import {
@@ -1104,6 +1106,139 @@ export function AdminDesktop({
       return;
     }
     restoreAndActivate(id);
+  };
+
+  const { openContextMenu, contextMenu } = useAdminContextMenu();
+
+  const refreshDesktopSites = useCallback(async () => {
+    const result = await api.listSites();
+    if (!result.ok) {
+      return;
+    }
+    setDesktopSites(result.data.map(toDesktopSite));
+    if (sitesWindowOpen) {
+      setSitesRows(result.data.map(toWindowSite));
+    }
+  }, [api, sitesWindowOpen]);
+
+  const openDesktopEmptyMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('.desktop-window, .icon, #toolbar, #start-menu')) {
+      return;
+    }
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'refresh',
+          label: 'Refresh',
+          accessKey: 'E',
+          onSelect: () => {
+            void refreshDesktopSites();
+          },
+        },
+      ],
+      'Desktop',
+    );
+  };
+
+  const openDesktopSiteMenu = (
+    site: DesktopSite,
+    event: ReactMouseEvent<HTMLDivElement>,
+  ) => {
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'open',
+          label: 'Open',
+          accessKey: 'O',
+          onSelect: () => openSite(site),
+        },
+      ],
+      site.name,
+    );
+  };
+
+  const windowIsResizable = (kind: ShellWindowState['kind']) =>
+    kind !== 'users' && kind !== 'my-account';
+
+  const openTaskMenu = (windowId: string, event: ReactMouseEvent) => {
+    const win = shell.windows.find((entry) => entry.id === windowId);
+    if (!win) {
+      return;
+    }
+    const resizable = windowIsResizable(win.kind);
+    const restoreDisabled = !win.minimized && !win.maximized;
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'restore',
+          label: 'Restore',
+          disabled: restoreDisabled,
+          onSelect: () => {
+            if (win.maximized) {
+              toggleMaximize(win.id);
+              return;
+            }
+            restoreAndActivate(win.id);
+          },
+        },
+        {
+          kind: 'item',
+          id: 'minimize',
+          label: 'Minimize',
+          disabled: win.minimized,
+          onSelect: () => minimizeWindow(win.id),
+        },
+        {
+          kind: 'item',
+          id: 'maximize',
+          label: win.maximized ? 'Restore' : 'Maximize',
+          disabled: !resizable || win.maximized,
+          onSelect: () => {
+            if (!win.maximized) {
+              toggleMaximize(win.id);
+            }
+          },
+        },
+        { kind: 'separator', id: 'task-sep' },
+        {
+          kind: 'item',
+          id: 'close',
+          label: 'Close',
+          onSelect: () => closeWindow(win.id),
+        },
+      ],
+      win.title,
+    );
+  };
+
+  const openTaskbarEmptyMenu = (event: ReactMouseEvent) => {
+    const anyOpen = shell.windows.some((win) => !win.minimized);
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'minimize-all',
+          label: 'Minimize All Windows',
+          disabled: !anyOpen,
+          onSelect: () => {
+            for (const win of shell.windows) {
+              if (!win.minimized) {
+                minimizeWindow(win.id);
+              }
+            }
+          },
+        },
+      ],
+      'Taskbar',
+    );
   };
 
   const toggleMaximize = (id: string) => {
@@ -2281,12 +2416,17 @@ export function AdminDesktop({
   };
 
   return (
-    <div ref={dashboardRef} className={cn('dashboard', className)}>
+    <div
+      ref={dashboardRef}
+      className={cn('dashboard', className)}
+      onContextMenu={openDesktopEmptyMenu}
+    >
       <DesktopIconLayer
         sites={desktopSites}
         apiBaseUrl={apiBaseUrl}
         windowsPersistenceKey={persistenceKey}
         onOpenSite={openSite}
+        onSiteContextMenu={openDesktopSiteMenu}
       />
 
       {shell.windows.map((win) => {
@@ -2724,6 +2864,8 @@ export function AdminDesktop({
         windows={shell.windows}
         activeId={shell.activeId}
         onTaskClick={handleTaskClick}
+        onTaskContextMenu={openTaskMenu}
+        onTaskbarContextMenu={openTaskbarEmptyMenu}
         onMenuClick={toggleStartMenu}
         menuExpanded={startMenuOpen}
         siteTaskGlyphById={siteTaskGlyphById}
@@ -2738,6 +2880,7 @@ export function AdminDesktop({
           />
         }
       />
+      {contextMenu}
     </div>
   );
 }

@@ -71,6 +71,9 @@ export type SiteFileExplorerProps = Omit<
   | 'onUndo'
   | 'onProperties'
   | 'onSelectAll'
+  | 'onClearSelection'
+  | 'onRefresh'
+  | 'onOpenSettings'
   | 'onItemsDrop'
   | 'onOsFilesDrop'
   | 'mediaUploadNotice'
@@ -92,7 +95,7 @@ export type SiteFileExplorerProps = Omit<
   siteName?: string;
   /** Initial content location; defaults to the first tree root. */
   initialLocationId?: string;
-  /** Called when the Settings root is activated (opens site-settings shell). */
+  /** Called when site Settings is chosen from the site-root context menu. */
   onOpenSiteSettings?: () => void;
   /** Called when a document leaf is opened (Lexical editor). */
   onOpenDocument?: (item: ExplorerItem) => void;
@@ -385,10 +388,6 @@ export function SiteFileExplorer({
   };
 
   const handleOpen = (item: ExplorerItem) => {
-    if (item.role === 'settings') {
-      onOpenSiteSettings?.();
-      return;
-    }
     if (isExplorerDocument(item)) {
       onOpenDocument?.(item);
       return;
@@ -397,10 +396,6 @@ export function SiteFileExplorer({
   };
 
   const goToLocation = (item: ExplorerItem) => {
-    if (item.role === 'settings') {
-      onOpenSiteSettings?.();
-      return;
-    }
     if (item.disabled || !isExplorerLocation(item)) {
       return;
     }
@@ -983,6 +978,15 @@ export function SiteFileExplorer({
         }
         onRename={live && canRename ? () => setPrompt('rename') : undefined}
         onSelectAll={canSelectAll ? handleSelectAll : undefined}
+        onClearSelection={clearSelection}
+        onOpenSettings={onOpenSiteSettings}
+        onRefresh={() => {
+          if (live) {
+            void reloadForest();
+            return;
+          }
+          setForest(cloneExplorerForest(fallbackTree));
+        }}
         onProperties={
           canProperties
             ? () => {

@@ -1,10 +1,25 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
+import { flushSync } from 'react-dom';
 import { FieldBorder } from '../../chrome/FieldBorder';
 import { Scrollable } from '../../chrome/Scrollable';
 import { TreeToggle, TreeView } from '../../chrome/TreeView';
+import { useAdminContextMenu } from '../../chrome/ContextMenu';
 import { cn } from '../../../lib/cn';
 import { PaneWindowShell, type PaneWindowShellProps } from '../_lib/PaneWindowShell';
 import { ExplorerContent } from './ExplorerContent';
+import {
+  explorerBackgroundContextMenu,
+  explorerItemContextMenu,
+  type ExplorerCommandState,
+} from './explorerContextMenus';
 import {
   dataTransferHasOsFiles,
   endExplorerDrag,
@@ -30,7 +45,7 @@ const MIN_TREE_WIDTH = 120;
 const MAX_TREE_WIDTH = 480;
 
 export type FileExplorerWindowProps = Omit<PaneWindowShellProps, 'children' | 'onSelect'> & {
-  /** Forest of root nodes (site, media library, trash, settings, …). */
+  /** Forest of root nodes (site, media library, trash, …). */
   tree: ExplorerItem[];
   /** Content-pane listing for the current location (parent-owned). */
   items: ExplorerItem[];
@@ -77,6 +92,10 @@ export type FileExplorerWindowProps = Omit<PaneWindowShellProps, 'children' | 'o
   onRename?: () => void;
   onSelectAll?: () => void;
   onRefresh?: () => void;
+  /** Site-root folder context menu: open the site settings window. */
+  onOpenSettings?: () => void;
+  /** Clear content-pane selection (empty-area context menu). */
+  onClearSelection?: () => void;
   statusBarVisible?: boolean;
   onStatusBarToggle?: () => void;
   onAbout?: () => void;
@@ -121,12 +140,14 @@ function TreeDropLink({
   node,
   isCurrent,
   onTreeSelect,
+  onTreeContextMenu,
   onItemsDrop,
   children,
 }: {
   node: ExplorerItem;
   isCurrent: boolean;
   onTreeSelect?: (item: ExplorerItem) => void;
+  onTreeContextMenu?: (item: ExplorerItem, event: ReactMouseEvent) => void;
   onItemsDrop?: (itemIds: string[], targetId: string) => void;
   children: ReactNode;
 }) {
@@ -143,6 +164,15 @@ function TreeDropLink({
         event.stopPropagation();
         onTreeSelect?.(node);
       }}
+      onContextMenu={
+        onTreeContextMenu
+          ? (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onTreeContextMenu(node, event);
+            }
+          : undefined
+      }
       onDragEnter={
         droppable
           ? (event) => {
@@ -195,12 +225,14 @@ function ExplorerTreeBranch({
   locationId,
   ancestorIds,
   onTreeSelect,
+  onTreeContextMenu,
   onItemsDrop,
 }: {
   node: ExplorerItem;
   locationId?: string | null;
   ancestorIds: Set<string>;
   onTreeSelect?: (item: ExplorerItem) => void;
+  onTreeContextMenu?: (item: ExplorerItem, event: ReactMouseEvent) => void;
   onItemsDrop?: (itemIds: string[], targetId: string) => void;
 }) {
   const kids = explorerTreeChildren(node);
@@ -240,13 +272,23 @@ function ExplorerTreeBranch({
               node={node}
               isCurrent={isCurrent}
               onTreeSelect={onTreeSelect}
+              onTreeContextMenu={onTreeContextMenu}
               onItemsDrop={onItemsDrop}
             >
               <TreeNodeLabel node={node} expanded={open} />
             </TreeDropLink>
           )}
         </summary>
-        <ul>{renderTreeNodes(kids, locationId, ancestorIds, onTreeSelect, onItemsDrop)}</ul>
+        <ul>
+          {renderTreeNodes(
+            kids,
+            locationId,
+            ancestorIds,
+            onTreeSelect,
+            onTreeContextMenu,
+            onItemsDrop,
+          )}
+        </ul>
       </details>
     </li>
   );
@@ -257,6 +299,7 @@ function renderTreeNodes(
   locationId: string | null | undefined,
   ancestorIds: Set<string>,
   onTreeSelect?: (item: ExplorerItem) => void,
+  onTreeContextMenu?: (item: ExplorerItem, event: ReactMouseEvent) => void,
   onItemsDrop?: (itemIds: string[], targetId: string) => void,
 ): ReactNode {
   return nodes.map((node) => {
@@ -271,6 +314,7 @@ function renderTreeNodes(
           locationId={locationId}
           ancestorIds={ancestorIds}
           onTreeSelect={onTreeSelect}
+          onTreeContextMenu={onTreeContextMenu}
           onItemsDrop={onItemsDrop}
         />
       );
@@ -287,6 +331,7 @@ function renderTreeNodes(
             node={node}
             isCurrent={isCurrent}
             onTreeSelect={onTreeSelect}
+            onTreeContextMenu={onTreeContextMenu}
             onItemsDrop={onItemsDrop}
           >
             <TreeNodeLabel node={node} />
@@ -330,6 +375,8 @@ export function FileExplorerWindow({
   onRename,
   onSelectAll,
   onRefresh,
+  onOpenSettings,
+  onClearSelection,
   statusBarVisible = true,
   onStatusBarToggle,
   onAbout,
@@ -379,6 +426,78 @@ export function FileExplorerWindow({
     findExplorerItem(tree, primarySelectedId) ??
     items.find((item) => item.id === primarySelectedId) ??
     null;
+  const currentLocation = findExplorerItem(tree, locationId);
+
+  const { openContextMenu, contextMenu } = useAdminContextMenu();
+  const commandRef = useRef<ExplorerCommandState>({ view });
+  commandRef.current = {
+    view,
+    onViewChange,
+    onFileOpen:
+      onOpen && selectedItem
+        ? () => {
+            onOpen(selectedItem);
+          }
+        : undefined,
+    fileOpenDisabled: !selectedItem,
+    onNewFolder,
+    onNewPage,
+    onUploadMedia,
+    onRename,
+    onDelete,
+    onProperties,
+    onCut,
+    onCopy,
+    onPaste,
+    onSelectAll,
+    onRefresh,
+    onOpenSettings:
+      currentLocation?.role === 'site' ? onOpenSettings : undefined,
+    statusBarVisible,
+    onStatusBarToggle,
+  };
+
+  const openItemMenu = (event: ReactMouseEvent) => {
+    const latest = commandRef.current;
+    openContextMenu(event, explorerItemContextMenu(latest), 'Item');
+  };
+
+  const openBackgroundMenu = (event: ReactMouseEvent) => {
+    openContextMenu(
+      event,
+      explorerBackgroundContextMenu(commandRef.current),
+      'Folder',
+    );
+  };
+
+  const handleItemContextMenu = (
+    item: ExplorerItem,
+    event: ReactMouseEvent,
+  ) => {
+    if (!selectedIds.includes(item.id)) {
+      flushSync(() => {
+        onSelect?.(item, { ctrlKey: false, metaKey: false, shiftKey: false });
+      });
+    }
+    openItemMenu(event);
+  };
+
+  const handlePaneContextMenu = (event: ReactMouseEvent) => {
+    flushSync(() => {
+      onClearSelection?.();
+    });
+    openBackgroundMenu(event);
+  };
+
+  const handleTreeContextMenu = (
+    node: ExplorerItem,
+    event: ReactMouseEvent,
+  ) => {
+    flushSync(() => {
+      onTreeSelect?.(node);
+    });
+    openBackgroundMenu(event);
+  };
 
   const onContentHostDragOver = (event: ReactDragEvent) => {
     if (!onOsFilesDrop || !dataTransferHasOsFiles(event.dataTransfer) || isExplorerInternalDrag()) {
@@ -455,10 +574,28 @@ export function FileExplorerWindow({
           onProperties={onProperties}
         />
         <div className="explorer-split">
-          <FieldBorder scrollable className="panel explorer-tree" style={treeStyle}>
+          <FieldBorder
+            scrollable
+            className="panel explorer-tree"
+            style={treeStyle}
+            onContextMenu={(event) => {
+              const target = event.target as HTMLElement;
+              if (target.closest('a, .explorer-tree-leaf')) {
+                return;
+              }
+              handlePaneContextMenu(event);
+            }}
+          >
             <div className="explorer-tree-inner">
               <TreeView>
-                {renderTreeNodes(tree, locationId, ancestorIds, onTreeSelect, onItemsDrop)}
+                {renderTreeNodes(
+                  tree,
+                  locationId,
+                  ancestorIds,
+                  onTreeSelect,
+                  handleTreeContextMenu,
+                  onItemsDrop,
+                )}
               </TreeView>
             </div>
           </FieldBorder>
@@ -499,11 +636,14 @@ export function FileExplorerWindow({
                 onOpen={onOpen}
                 onItemsDrop={onItemsDrop}
                 onOsFilesDrop={onOsFilesDrop}
+                onItemContextMenu={handleItemContextMenu}
+                onPaneContextMenu={handlePaneContextMenu}
               />
             </Scrollable>
           </FieldBorder>
         </div>
       </div>
+      {contextMenu}
     </PaneWindowShell>
   );
 }

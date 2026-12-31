@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { siteFaviconFileUrl, siteGlyphKind } from '../lib/siteIcon';
 import { DesktopIcon } from './DesktopIcon';
@@ -39,6 +40,10 @@ export type DesktopIconLayerProps = {
   /** Windows persistence key; icons use a sibling `.icons.` key. `false` disables. */
   windowsPersistenceKey?: string | false;
   onOpenSite: (site: DesktopIconSite) => void;
+  onSiteContextMenu?: (
+    site: DesktopIconSite,
+    event: ReactMouseEvent<HTMLDivElement>,
+  ) => void;
 };
 
 function layoutIconPositions(
@@ -79,6 +84,7 @@ export function DesktopIconLayer({
   apiBaseUrl,
   windowsPersistenceKey,
   onOpenSite,
+  onSiteContextMenu,
 }: DesktopIconLayerProps) {
   const storageKey = iconsStorageKeyFromWindowsKey(windowsPersistenceKey);
   const persistedRef = useRef<PersistedDesktopIconsState | null>(
@@ -195,6 +201,11 @@ export function DesktopIconLayer({
             onPositionChange={(left, top) => moveIcon(id, left, top)}
             onIconDragEnd={(left, top) => endIconDrag(id, left, top)}
             onOpen={() => onOpenSite(site)}
+            onContextMenu={
+              onSiteContextMenu
+                ? (event) => onSiteContextMenu(site, event)
+                : undefined
+            }
           />
         );
       })}

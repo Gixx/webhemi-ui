@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import {
   Button,
   FieldRow,
@@ -9,6 +17,8 @@ import {
   TableRow,
   TitleBarControl,
   TitleBarControls,
+  menuGlyph,
+  useAdminContextMenu,
 } from '../../chrome';
 import { DesktopModal } from '../../bricks/DesktopModal';
 import { HeadingPanelWindow } from '../../bricks/HeadingPanelWindow';
@@ -391,11 +401,69 @@ export function SitesWindow({
     }
   };
 
-  const handleDelete = () => {
-    if (!canEdit || !selected || !onDelete || busy || selected.protected) {
+  const requestDeleteSite = (site: SitesWindowSite) => {
+    if (!canEdit || !onDelete || busy || site.protected) {
       return;
     }
-    openDeleteConfirm(selected);
+    openDeleteConfirm(site);
+  };
+
+  const handleDelete = () => {
+    if (!selected) {
+      return;
+    }
+    requestDeleteSite(selected);
+  };
+
+  const { openContextMenu, contextMenu } = useAdminContextMenu();
+
+  const openSiteRowMenu = (site: SitesWindowSite, event: ReactMouseEvent) => {
+    onClearStatusMessage?.();
+    setSelectedId(site.id);
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'edit',
+          label: 'Edit',
+          accessKey: 'E',
+          disabled: !canEdit || busy || !canSave,
+          onSelect: () => openEdit(site),
+        },
+        { kind: 'separator', id: 'site-sep' },
+        {
+          kind: 'item',
+          id: 'delete',
+          label: 'Delete',
+          accessKey: 'D',
+          icon: menuGlyph('delete'),
+          disabled: !canEdit || busy || !onDelete || Boolean(site.protected),
+          onSelect: () => requestDeleteSite(site),
+        },
+      ],
+      'Site',
+    );
+  };
+
+  const openSitesEmptyMenu = (event: ReactMouseEvent) => {
+    if ((event.target as HTMLElement).closest('tr')) {
+      return;
+    }
+    openContextMenu(
+      event,
+      [
+        {
+          kind: 'item',
+          id: 'new',
+          label: 'New',
+          accessKey: 'N',
+          disabled: !canEdit || busy || !canSave,
+          onSelect: openNew,
+        },
+      ],
+      'Sites',
+    );
   };
 
   const confirmDeleteSite = () => {
@@ -508,6 +576,7 @@ export function SitesWindow({
           scrollable
           tone="white"
           style={tableMinHeight != null ? { minHeight: tableMinHeight } : undefined}
+          onContextMenu={openSitesEmptyMenu}
         >
           {loading && sites.length === 0 ? (
             <p style={{ margin: 8 }}>Loading sites…</p>
@@ -530,6 +599,7 @@ export function SitesWindow({
                     highlighted={selectedId === site.id}
                     onClick={() => selectSite(site.id)}
                     onDoubleClick={() => openEdit(site)}
+                    onContextMenu={(event) => openSiteRowMenu(site, event)}
                   >
                     <td>{site.name}</td>
                     <td>{site.slug}</td>
@@ -612,6 +682,7 @@ export function SitesWindow({
             />
           </DesktopModal>
         ) : null}
+        {contextMenu}
       </>
     </HeadingPanelWindow>
   );

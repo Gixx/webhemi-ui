@@ -81,7 +81,7 @@ export type SiteSettingsWindowProps = {
 };
 
 /**
- * Site-interior settings (explorer Settings root) — not CP install Settings.
+ * Site-interior settings (explorer site context menu) — not CP install Settings.
  */
 export function SiteSettingsWindow({
   siteName,

@@ -1,5 +1,5 @@
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { underlineAccessKey } from '../_lib/underlineAccessKey';
 import { cn } from '../../../lib/cn';
 import {
@@ -70,9 +70,14 @@ export function MenuPopup({
   const baseId = id ?? generatedId;
   const rootRef = useRef<HTMLDivElement>(null);
   const gutterMode = resolveMenuGutterMode(items);
+  const [openSubmenuId, setOpenSubmenuId] = useState<string | null>(null);
 
   const activate = (item: Extract<AdminMenuItem, { kind: 'item' }>) => {
     if (item.disabled) {
+      return;
+    }
+    if (item.children && item.children.length > 0) {
+      setOpenSubmenuId(item.id);
       return;
     }
     item.onSelect?.();
@@ -82,7 +87,7 @@ export function MenuPopup({
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const buttons = Array.from(
       rootRef.current?.querySelectorAll<HTMLButtonElement>(
-        'button.menu-popup-item:not(:disabled)',
+        ':scope > .menu-popup-row > button.menu-popup-item:not(:disabled)',
       ) ?? [],
     );
     if (buttons.length === 0) {
@@ -104,6 +109,17 @@ export function MenuPopup({
     } else if (event.key === 'End') {
       event.preventDefault();
       buttons[buttons.length - 1]?.focus();
+    } else if (event.key === 'ArrowRight') {
+      const openItem = items.find(
+        (entry) => entry.kind === 'item' && entry.id === openSubmenuId,
+      );
+      if (openItem && openItem.kind === 'item' && openItem.children?.length) {
+        event.preventDefault();
+        const cascade = rootRef.current?.querySelector<HTMLButtonElement>(
+          '.menu-popup-cascade button.menu-popup-item:not(:disabled)',
+        );
+        cascade?.focus();
+      }
     }
   };
 
@@ -125,7 +141,11 @@ export function MenuPopup({
       {items.map((item) => {
         if (item.kind === 'separator') {
           return (
-            <div key={item.id} className="menu-popup-separator" role="separator" />
+            <div
+              key={item.id}
+              className="menu-popup-separator"
+              role="separator"
+            />
           );
         }
 
@@ -133,37 +153,59 @@ export function MenuPopup({
           ? item.role
           : (item.role ?? 'menuitem');
         const hasSubmenu = Boolean(item.children && item.children.length > 0);
+        const submenuOpen = hasSubmenu && openSubmenuId === item.id;
 
         return (
-          <button
+          <div
             key={item.id}
-            type="button"
-            role={role}
-            className={cn(
-              'menu-popup-item',
-              isAdminMenuCheckable(item) && item.checked && 'is-checked',
-              item.disabled && 'is-disabled',
-              hasSubmenu && 'has-submenu',
-            )}
-            disabled={item.disabled}
-            aria-checked={
-              role === 'menuitemradio' || role === 'menuitemcheckbox'
-                ? Boolean(item.checked)
-                : undefined
-            }
-            aria-haspopup={hasSubmenu ? 'menu' : undefined}
-            onClick={() => activate(item)}
+            className="menu-popup-row"
+            onMouseEnter={() => {
+              if (item.disabled) {
+                setOpenSubmenuId(null);
+                return;
+              }
+              setOpenSubmenuId(hasSubmenu ? item.id : null);
+            }}
           >
-            <LeadingGutter mode={gutterMode} item={item} />
-            <span className="menu-popup-label">
-              <MenuLabel text={item.label} accessKey={item.accessKey} />
-            </span>
-            {hasSubmenu ? (
-              <span className="menu-popup-submenu-marker" aria-hidden>
-                ▶
+            <button
+              type="button"
+              role={role}
+              className={cn(
+                'menu-popup-item',
+                isAdminMenuCheckable(item) && item.checked && 'is-checked',
+                item.disabled && 'is-disabled',
+                hasSubmenu && 'has-submenu',
+              )}
+              disabled={item.disabled}
+              aria-checked={
+                role === 'menuitemradio' || role === 'menuitemcheckbox'
+                  ? Boolean(item.checked)
+                  : undefined
+              }
+              aria-haspopup={hasSubmenu ? 'menu' : undefined}
+              aria-expanded={hasSubmenu ? submenuOpen : undefined}
+              onClick={() => activate(item)}
+            >
+              <LeadingGutter mode={gutterMode} item={item} />
+              <span className="menu-popup-label">
+                <MenuLabel text={item.label} accessKey={item.accessKey} />
               </span>
+              {hasSubmenu ? (
+                <span className="menu-popup-submenu-marker" aria-hidden>
+                  ▶
+                </span>
+              ) : null}
+            </button>
+            {submenuOpen && item.children ? (
+              <div className="menu-popup-cascade">
+                <MenuPopup
+                  items={item.children}
+                  aria-label={item.label}
+                  onItemActivate={onItemActivate}
+                />
+              </div>
             ) : null}
-          </button>
+          </div>
         );
       })}
     </div>
