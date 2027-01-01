@@ -18,6 +18,8 @@ import {
 import { DocumentEditorWindow } from '../bricks/DocumentEditor';
 import { ControlPanel } from '../components/ControlPanel/ControlPanel';
 import { siteFaviconFileUrl, siteGlyphKind } from '../lib/siteIcon';
+import { pickPublicSiteHost, publicSiteHref } from '../lib/publicSiteUrl';
+import { isSafeHttpUrl } from '../lib/safeAppPath';
 import {
   SitesWindow,
   type SitesWindowSite,
@@ -61,7 +63,7 @@ import {
   type AdminApiUserCapabilities,
 } from '../api';
 import { cn } from '../../lib/cn';
-import { useAdminContextMenu } from '../chrome/ContextMenu';
+import { menuGlyph, useAdminContextMenu } from '../chrome/ContextMenu';
 import { assignSafeAppPath, assignSafeNavigationUrl } from '../lib/safeAppPath';
 import { parseAdminDeepLink, type AdminDeepLink } from '../lib/deepLink';
 import {
@@ -924,6 +926,20 @@ export function AdminDesktop({
   }, [usersWindowOpen, api, handleApiFailure, clearUsersStatusMessage]);
 
   useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const result = await api.listHosts();
+      if (cancelled || !result.ok) {
+        return;
+      }
+      setHostsRows(result.data.map(toWindowHost));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  useEffect(() => {
     if (!hostsWindowOpen && !sitesWindowOpen) {
       return;
     }
@@ -1111,15 +1127,37 @@ export function AdminDesktop({
   const { openContextMenu, contextMenu } = useAdminContextMenu();
 
   const refreshDesktopSites = useCallback(async () => {
-    const result = await api.listSites();
-    if (!result.ok) {
-      return;
+    const [sitesResult, hostsResult] = await Promise.all([
+      api.listSites(),
+      api.listHosts(),
+    ]);
+    if (sitesResult.ok) {
+      setDesktopSites(sitesResult.data.map(toDesktopSite));
+      if (sitesWindowOpen) {
+        setSitesRows(sitesResult.data.map(toWindowSite));
+      }
     }
-    setDesktopSites(result.data.map(toDesktopSite));
-    if (sitesWindowOpen) {
-      setSitesRows(result.data.map(toWindowSite));
+    if (hostsResult.ok) {
+      setHostsRows(hostsResult.data.map(toWindowHost));
     }
   }, [api, sitesWindowOpen]);
+
+  const publicSiteOpenState = (siteId: number) => {
+    const host = pickPublicSiteHost(hostsRows, siteId);
+    if (!host) {
+      return { href: null as string | null, disabled: true };
+    }
+    const href = publicSiteHref(host.host);
+    return { href, disabled: !isSafeHttpUrl(href) };
+  };
+
+  const openPublicSite = (site: DesktopSite) => {
+    const { href, disabled } = publicSiteOpenState(site.id);
+    if (disabled || !href) {
+      return;
+    }
+    window.open(href, '_blank', 'noopener,noreferrer');
+  };
 
   const openDesktopEmptyMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
@@ -1147,6 +1185,7 @@ export function AdminDesktop({
     site: DesktopSite,
     event: ReactMouseEvent<HTMLDivElement>,
   ) => {
+    const openSiteState = publicSiteOpenState(site.id);
     openContextMenu(
       event,
       [
@@ -1156,6 +1195,23 @@ export function AdminDesktop({
           label: 'Open',
           accessKey: 'O',
           onSelect: () => openSite(site),
+        },
+        { kind: 'separator', id: 'site-sep-settings' },
+        {
+          kind: 'item',
+          id: 'open-site',
+          label: 'Open site',
+          disabled: openSiteState.disabled,
+          icon: menuGlyph('website'),
+          onSelect: () => openPublicSite(site),
+        },
+        {
+          kind: 'item',
+          id: 'settings',
+          label: 'Settings',
+          accessKey: 'S',
+          icon: menuGlyph('settings'),
+          onSelect: () => openSiteSettings(site),
         },
       ],
       site.name,
@@ -2844,6 +2900,8 @@ export function AdminDesktop({
             forestRefreshKey={
               explorerForestRefreshBySite[siteIdNum] ?? 0
             }
+            onOpenSite={() => openPublicSite(site)}
+            onOpenSiteDisabled={publicSiteOpenState(siteIdNum).disabled}
             onOpenSiteSettings={() => openSiteSettings(site)}
             onOpenDocument={(item) => {
               const ref = parseExplorerEntityId(item.id);

@@ -250,6 +250,7 @@ export const ContextMenuDelete: Story = {
 
 export const ContextMenuSettings: Story = {
   args: {
+    onOpenSite: fn(),
     onOpenSiteSettings: fn(),
   },
   play: async ({ canvasElement, args }) => {
@@ -258,7 +259,15 @@ export const ContextMenuSettings: Story = {
     const pane = canvasElement.querySelector('.explorer-content-inner') as HTMLElement;
     fireEvent.contextMenu(pane, { clientX: 48, clientY: 48 });
     const menu = await screen.findByRole('menu', { name: 'Folder' });
-    const settingsItem = within(menu).getByRole('menuitem', { name: 'Settings' });
+    const openSiteItem = within(menu).getByRole('menuitem', { name: 'Open site' });
+    await expect(openSiteItem).toBeEnabled();
+    await expect(openSiteItem.querySelector('.menu-popup-glyph.website')).toBeTruthy();
+    await userEvent.click(openSiteItem);
+    await expect(args.onOpenSite).toHaveBeenCalled();
+
+    fireEvent.contextMenu(pane, { clientX: 48, clientY: 48 });
+    const menuAgain = await screen.findByRole('menu', { name: 'Folder' });
+    const settingsItem = within(menuAgain).getByRole('menuitem', { name: 'Settings' });
     await expect(settingsItem).toBeEnabled();
     await expect(settingsItem.querySelector('.menu-popup-glyph.settings')).toBeTruthy();
     await userEvent.click(settingsItem);

@@ -92,6 +92,9 @@ export type FileExplorerWindowProps = Omit<PaneWindowShellProps, 'children' | 'o
   onRename?: () => void;
   onSelectAll?: () => void;
   onRefresh?: () => void;
+  /** Site-root folder context menu: open the public site in a new tab. */
+  onOpenSite?: () => void;
+  onOpenSiteDisabled?: boolean;
   /** Site-root folder context menu: open the site settings window. */
   onOpenSettings?: () => void;
   /** Clear content-pane selection (empty-area context menu). */
@@ -375,6 +378,8 @@ export function FileExplorerWindow({
   onRename,
   onSelectAll,
   onRefresh,
+  onOpenSite,
+  onOpenSiteDisabled,
   onOpenSettings,
   onClearSelection,
   statusBarVisible = true,
@@ -451,6 +456,8 @@ export function FileExplorerWindow({
     onPaste,
     onSelectAll,
     onRefresh,
+    onOpenSite: currentLocation?.role === 'site' ? onOpenSite : undefined,
+    onOpenSiteDisabled,
     onOpenSettings:
       currentLocation?.role === 'site' ? onOpenSettings : undefined,
     statusBarVisible,

@@ -74,6 +74,8 @@ export type SiteFileExplorerProps = Omit<
   | 'onClearSelection'
   | 'onRefresh'
   | 'onOpenSettings'
+  | 'onOpenSite'
+  | 'onOpenSiteDisabled'
   | 'onItemsDrop'
   | 'onOsFilesDrop'
   | 'mediaUploadNotice'
@@ -95,6 +97,9 @@ export type SiteFileExplorerProps = Omit<
   siteName?: string;
   /** Initial content location; defaults to the first tree root. */
   initialLocationId?: string;
+  /** Called when Open site is chosen from the site-root context menu. */
+  onOpenSite?: () => void;
+  onOpenSiteDisabled?: boolean;
   /** Called when site Settings is chosen from the site-root context menu. */
   onOpenSiteSettings?: () => void;
   /** Called when a document leaf is opened (Lexical editor). */
@@ -123,6 +128,8 @@ export function SiteFileExplorer({
   siteId,
   siteName,
   initialLocationId,
+  onOpenSite,
+  onOpenSiteDisabled,
   onOpenSiteSettings,
   onOpenDocument,
   forestRefreshKey = 0,
@@ -979,6 +986,8 @@ export function SiteFileExplorer({
         onRename={live && canRename ? () => setPrompt('rename') : undefined}
         onSelectAll={canSelectAll ? handleSelectAll : undefined}
         onClearSelection={clearSelection}
+        onOpenSite={onOpenSite}
+        onOpenSiteDisabled={onOpenSiteDisabled}
         onOpenSettings={onOpenSiteSettings}
         onRefresh={() => {
           if (live) {

@@ -18,6 +18,9 @@ export type ExplorerCommandState = {
   onPaste?: () => void;
   onSelectAll?: () => void;
   onRefresh?: () => void;
+  /** Site root only: open the public site in a new tab. */
+  onOpenSite?: () => void;
+  onOpenSiteDisabled?: boolean;
   /** Site root only: open the site settings window. */
   onOpenSettings?: () => void;
   statusBarVisible?: boolean;
@@ -173,6 +176,8 @@ export function explorerBackgroundContextMenu(
     onUploadMedia,
     onPaste,
     onSelectAll,
+    onOpenSite,
+    onOpenSiteDisabled = false,
     onOpenSettings,
   } = state;
 
@@ -223,18 +228,28 @@ export function explorerBackgroundContextMenu(
     });
   }
 
-  if (onOpenSettings) {
-    items.push(
-      { kind: 'separator', id: 'bg-sep-settings' },
-      {
+  if (onOpenSite || onOpenSettings) {
+    items.push({ kind: 'separator', id: 'bg-sep-settings' });
+    if (onOpenSite) {
+      items.push({
+        kind: 'item',
+        id: 'open-site',
+        label: 'Open site',
+        disabled: onOpenSiteDisabled,
+        icon: menuGlyph('website'),
+        onSelect: onOpenSite,
+      });
+    }
+    if (onOpenSettings) {
+      items.push({
         kind: 'item',
         id: 'settings',
         label: 'Settings',
         accessKey: 'S',
         icon: menuGlyph('settings'),
         onSelect: onOpenSettings,
-      },
-    );
+      });
+    }
   }
 
   items.push(

@@ -1506,6 +1506,9 @@ function openContextMenu(target: Element) {
 }
 
 export const DesktopContextMenu: Story = {
+  args: {
+    sitesApi: createMockAdminApi(SAMPLE_API_SITES, SAMPLE_API_HOSTS),
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const dashboard = canvasElement.querySelector('.dashboard') as HTMLElement;
@@ -1518,7 +1521,44 @@ export const DesktopContextMenu: Story = {
     const icon = canvas.getByRole('link', { name: 'Example Site' }).closest('.icon') as HTMLElement;
     openContextMenu(icon);
     const siteMenu = await screen.findByRole('menu', { name: 'Example Site' });
-    await userEvent.click(within(siteMenu).getByRole('menuitem', { name: 'Open' }));
+    await expect(within(siteMenu).getByRole('menuitem', { name: 'Open' })).toBeEnabled();
+    const openSiteItem = within(siteMenu).getByRole('menuitem', { name: 'Open site' });
+    await waitFor(() => expect(openSiteItem).toBeEnabled());
+    await expect(openSiteItem.querySelector('.menu-popup-glyph.website')).toBeTruthy();
+    const settingsItem = within(siteMenu).getByRole('menuitem', { name: 'Settings' });
+    await expect(settingsItem).toBeEnabled();
+    await expect(settingsItem.querySelector('.menu-popup-glyph.settings')).toBeTruthy();
+    const opened: string[] = [];
+    const originalOpen = window.open;
+    window.open = ((url?: string | URL) => {
+      opened.push(String(url ?? ''));
+      return null;
+    }) as typeof window.open;
+    try {
+      await userEvent.click(openSiteItem);
+      await expect(opened.some((href) => href.includes('www.example.test'))).toBe(true);
+    } finally {
+      window.open = originalOpen;
+    }
+
+    openContextMenu(icon);
+    const siteMenuSettings = await screen.findByRole('menu', { name: 'Example Site' });
+    await userEvent.click(within(siteMenuSettings).getByRole('menuitem', { name: 'Settings' }));
+    await expect(
+      canvas.getByText('Example Site — Settings', { selector: '.title-bar-text' }),
+    ).toBeVisible();
+
+    const settingsWindow = canvas
+      .getByText('Example Site — Settings', { selector: '.title-bar-text' })
+      .closest('.window') as HTMLElement;
+    await userEvent.click(within(settingsWindow).getByRole('button', { name: 'Close' }));
+    await expect(
+      canvas.queryByText('Example Site — Settings', { selector: '.title-bar-text' }),
+    ).toBeNull();
+
+    openContextMenu(icon);
+    const siteMenuAgain = await screen.findByRole('menu', { name: 'Example Site' });
+    await userEvent.click(within(siteMenuAgain).getByRole('menuitem', { name: 'Open' }));
     await expect(
       canvas.getByText('Example Site', { selector: '.title-bar-text' }),
     ).toBeVisible();
@@ -1526,6 +1566,9 @@ export const DesktopContextMenu: Story = {
 };
 
 export const ExplorerContextMenu: Story = {
+  args: {
+    sitesApi: createMockAdminApi(SAMPLE_API_SITES, SAMPLE_API_HOSTS),
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.dblClick(canvas.getByRole('link', { name: 'Example Site' }));
@@ -1550,6 +1593,14 @@ export const ExplorerContextMenu: Story = {
     openContextMenu(pane);
     const folderMenu = await screen.findByRole('menu', { name: 'Folder' });
     await expect(within(folderMenu).getByRole('menuitem', { name: 'View' })).toBeVisible();
+    await waitFor(() =>
+      expect(within(folderMenu).getByRole('menuitem', { name: 'Open site' })).toBeEnabled(),
+    );
+    await expect(
+      within(folderMenu)
+        .getByRole('menuitem', { name: 'Open site' })
+        .querySelector('.menu-popup-glyph.website'),
+    ).toBeTruthy();
     await expect(within(folderMenu).getByRole('menuitem', { name: 'Settings' })).toBeEnabled();
     await userEvent.click(within(folderMenu).getByRole('menuitem', { name: 'Settings' }));
     await expect(
